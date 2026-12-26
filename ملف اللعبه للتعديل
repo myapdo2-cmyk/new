@@ -13,6 +13,7 @@ canvas{display:block}
 #title{position:absolute;top:15px;left:15px;background:#172b26dd;padding:12px 18px;border-radius:10px;font-weight:bold}
 #hint{position:absolute;top:68px;left:15px;background:#172b26cc;padding:9px 12px;border-radius:9px;font-size:12px;max-width:420px;line-height:1.7}
 #status{position:absolute;top:15px;right:15px;background:#172b26cc;padding:9px 13px;border-radius:9px;font-size:12px;max-width:260px}
+#coinScore{position:absolute;top:122px;left:15px;background:#172b26e8;border:1px solid #e7bd53aa;color:#ffe39a;padding:9px 13px;border-radius:10px;font-size:13px;font-weight:bold;box-shadow:0 3px 14px #0005}
 #settingsButton,#animationsButton{position:absolute;right:15px;background:#172b26ef;color:white;border:1px solid #ffffff77;border-radius:9px;padding:10px 14px;font-weight:bold;pointer-events:auto;cursor:pointer}
 #settingsButton{top:60px}
 #animationsButton{top:108px}
@@ -274,6 +275,7 @@ canvas{display:block}
 
   <div id="hint">WASD للحركة • R للجري • C للانحناء • SPACE للقفز • SHIFT للحماية • Q للطاقة • F لسحب السيف • J للهجوم • K للحركة الخاصة</div>
   <div id="status">وحدة التحكم: غير متصلة</div>
+  <div id="coinScore">🪙 النقاط: 0</div>
 
   <button id="settingsButton" type="button">⚙ إعدادات التحكم</button>
   <button id="animationsButton" type="button">🎬 قائمة الحركات</button>
@@ -297,8 +299,7 @@ canvas{display:block}
       <h2>انتهت الجولة</h2>
       <p>صحة اللاعب وصلت إلى صفر.</p>
       <button type="button" onclick="location.reload()">إعادة اللعب</button>
-    </div>
-  </div>
+    </div>  </div>
 </div>
 
 <div id="settingsOverlay" aria-hidden="true">
@@ -389,23 +390,62 @@ scene.fog=new THREE.Fog(0x92c5b8,180,480);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,900);
 
 const renderer=new THREE.WebGLRenderer({
-  antialias:false,
+  antialias:true,
   powerPreference:'high-performance'
 });
 
 renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
-renderer.shadowMap.enabled=false;
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+
 renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.18;
+
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xdfffee,0x526b57,2.1));
+/* إضاءة السماء */
+const hemisphereLight=new THREE.HemisphereLight(
+  0xe7f6ff,
+  0x687c53,
+  2.2
+);
+scene.add(hemisphereLight);
 
-const sun=new THREE.DirectionalLight(0xffedc5,2.2);
-sun.position.set(-90,130,-60);
+/* الشمس الأساسية */
+const sun=new THREE.DirectionalLight(
+  0xffe8b4,
+  3.2
+);
+
+sun.position.set(-105,165,-150);
+sun.target.position.set(0,0,0);
+
 scene.add(sun);
+scene.add(sun.target);
 
-const fillLight=new THREE.DirectionalLight(0x8de3ce,.65);
+/* إعداد ظلال الشمس */
+sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.near=1;
+sun.shadow.camera.far=500;
+sun.shadow.camera.left=-240;
+sun.shadow.camera.right=240;
+sun.shadow.camera.top=240;
+sun.shadow.camera.bottom=-240;
+sun.shadow.bias=-0.00012;
+sun.shadow.normalBias=0.025;
+sun.shadow.radius=3;
+sun.shadow.camera.updateProjectionMatrix();
+
+/* إضاءة مساعدة */
+const fillLight=new THREE.DirectionalLight(
+  0xb6e9ff,
+  .75
+);
+
 fillLight.position.set(80,45,100);
 scene.add(fillLight);/* ==================== الأدوات والخامات ==================== */
 
@@ -531,7 +571,8 @@ function createTerrain(){
 
       positions.push(x,y,z);
 
-      const color=grassA;
+      const tone=(Math.sin(x*.035)+Math.cos(z*.031)+Math.sin((x+z)*.017))/3;
+      const color=grassA.clone().setHSL(.265+tone*.008,.35+tone*.025,.315+tone*.025);
       colors.push(color.r,color.g,color.b);
     }
   }
@@ -570,7 +611,7 @@ function createTerrain(){
 
   const terrain=new THREE.Mesh(geometry,material);
   terrain.position.y=-.08;
-  terrain.receiveShadow=false;
+  terrain.receiveShadow=true;
   scene.add(terrain);
 }
 
@@ -624,38 +665,7 @@ function createSky(){
   sky.renderOrder=-10;
   scene.add(sky);
 
-  /* نجوم صغيرة في السماء */
-  const starPositions=[];
 
-  for(let i=0;i<350;i++){
-    const x=(random()-.5)*1100;
-    const y=100+random()*450;
-    const z=(random()-.5)*1100;
-
-    starPositions.push(x,y,z);
-  }
-
-  const starGeometry=new THREE.BufferGeometry();
-
-  starGeometry.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute(starPositions,3)
-  );
-
-  const stars=new THREE.Points(
-    starGeometry,
-    new THREE.PointsMaterial({
-      color:0xfff2c8,
-      size:1.3,
-      transparent:true,
-      opacity:.38,
-      sizeAttenuation:true
-    })
-  );
-
-  scene.add(stars);
-  starsRef=stars;
-}
 
 createSky();
 
@@ -793,48 +803,49 @@ const sunGlow=new THREE.Mesh(
 scene.add(sunDisc,sunGlow);
 
 function updateDayNight(dt){
-  dayCycle=(dayCycle+dt/240)%1;
-  const angle=dayCycle*Math.PI*2;
-  const sunHeight=Math.sin(angle);
-  dayLightFactor=THREE.MathUtils.clamp((sunHeight+.10)/.62,0,1);
+
+  // تثبيت الوقت على الصباح
+  dayCycle=.22;
+  dayLightFactor=1;
+
+  // الشمس ثابتة فوق اتجاه النيل
   const sunPosition=new THREE.Vector3(
-    Math.cos(angle)*235,
-    sunHeight*205,
-    -75
+    -105,
+    165,
+    -150
   );
+
+  sun.position.copy(sunPosition);
   sunDisc.position.copy(sunPosition);
   sunGlow.position.copy(sunPosition);
-  sunDisc.visible=sunHeight>-.02;
-  sunGlow.visible=sunDisc.visible;
-  sun.intensity=.10+dayLightFactor*2.15;
-  fillLight.intensity=.08+dayLightFactor*.62;
-  scene.children.forEach(object=>{
-    if(object.isHemisphereLight)object.intensity=.28+dayLightFactor*1.85;
-  });
 
+  sunDisc.visible=true;
+  sunGlow.visible=true;
+
+  sun.intensity=3.2;
+  fillLight.intensity=.75;
+  hemisphereLight.intensity=2.2;
+
+  // إضاءة السماء الصباحية
   if(skyMaterialRef){
-    skyMaterialRef.color.setRGB(
-      .22+.78*dayLightFactor,
-      .28+.72*dayLightFactor,
-      .42+.58*dayLightFactor
-    );
+    skyMaterialRef.color.setRGB(1,1,1);
   }
+
   if(scene.fog){
-    const nightFog=new THREE.Color(0x07131d);
-    const dayFog=new THREE.Color(0x92c5b8);
-    scene.fog.color.copy(nightFog).lerp(dayFog,dayLightFactor);
+    scene.fog.color.set(0x92c5b8);
   }
-  if(starsRef&&starsRef.material){
-    starsRef.material.opacity=.78*(1-dayLightFactor);
+
+  // منع ظهور النجوم
+  if(starsRef){
+    starsRef.visible=false;
   }
-  riverMaterial.color.setRGB(
-    .025+.10*dayLightFactor,
-    .12+.34*dayLightFactor,
-    .18+.42*dayLightFactor
-  );
-  riverMaterial.roughness=.10+.22*(1-dayLightFactor);
-  sunDisc.material.color.setRGB(1,.83+.12*dayLightFactor,.58+.30*dayLightFactor);
-  sunGlow.material.opacity=.08+.22*dayLightFactor;
+
+  // لمعان مستمر على سطح النيل
+  riverMaterial.roughness=.08;
+
+  sunDisc.material.color.setHex(0xfff1c4);
+  sunGlow.material.opacity=.28;
+}
 }/* ==================== السحب ==================== */
 
 const cloudMaterial=new THREE.MeshStandardMaterial({
@@ -897,9 +908,7 @@ function blocked(x,z){
     if(dx*dx+dz*dz<PLAYER_RADIUS*PLAYER_RADIUS){
       return true;
     }
-  }
-
-  return false;
+  }  return false;
 }
 
 /* ==================== الخامات الطبيعية ==================== */
@@ -934,139 +943,7 @@ const treeCanopyGeometry=new THREE.SphereGeometry(1,12,8);
 const treeTrunkGeometry=new THREE.CylinderGeometry(.12,.23,1,8);
 const branchGeometry=new THREE.CylinderGeometry(.055,.11,1,7);
 
-/* ==================== شجرة الغابة ==================== */
-
-function addBranch(parent,start,end,radius,material){
-  const direction=end.clone().sub(start);
-  const length=direction.length();
-
-  const branch=new THREE.Mesh(
-    new THREE.CylinderGeometry(
-      radius*.65,
-      radius,
-      length,
-      7
-    ),
-    material
-  );
-
-  branch.position.copy(start).add(end).multiplyScalar(.5);
-  branch.quaternion.setFromUnitVectors(
-    new THREE.Vector3(0,1,0),
-    direction.normalize()
-  );
-
-  parent.add(branch);
-  return branch;
-}
-
-function createForestTree(x,z,size=1){
-  const group=new THREE.Group();
-
-  const groundY=getGroundHeight(x,z);
-  group.position.set(x,groundY,z);
-  group.scale.setScalar(size);
-  scene.add(group);
-
-  const height=6+random()*3;
-
-  const trunk=new THREE.Mesh(
-    new THREE.CylinderGeometry(.18,.34,height,9),
-    trunkMat
-  );
-
-  trunk.position.y=height/2;
-  group.add(trunk);
-
-  addBranch(
-    group,
-    new THREE.Vector3(0,height*.45,0),
-    new THREE.Vector3(-1.1,height*.78,.1),
-    .17,
-    branchMat
-  );
-
-  addBranch(
-    group,
-    new THREE.Vector3(0,height*.52,0),
-    new THREE.Vector3(1.1,height*.8,-.1),
-    .17,
-    branchMat
-  );
-
-  addBranch(
-    group,
-    new THREE.Vector3(0,height*.6,0),
-    new THREE.Vector3(.2,height*.95,1),
-    .12,
-    branchMat
-  );
-
-  const crownY=height*.91;
-  const crownMaterial=pick(leafMats);
-
-  const crownPieces=[
-    [0,0,0,2.5,.65,2.3],
-    [-1.25,-.15,.2,1.7,.6,1.8],
-    [1.25,-.1,-.1,1.8,.65,1.7],
-    [.1,.08,1.2,1.65,.55,1.55],
-    [-.5,-.1,-1.1,1.55,.58,1.6]
-  ];
-
-  for(const p of crownPieces){
-    makeMesh(
-      treeCanopyGeometry,
-      crownMaterial,
-      group,
-      p[0],
-      crownY+p[1],
-      p[2],
-      p[3]/2,
-      p[4]/2,
-      p[5]/2
-    );
-  }
-
-  if(Math.hypot(x,z)>15){
-    addCollider(x,z,.45*size,.45*size);
-  }
-
-  return group;
-}
-
-/* ==================== الأشجار الصغيرة والشجيرات ==================== */
-
-const bushGeometry=new THREE.IcosahedronGeometry(1,1);
-
-function createBush(x,z,size=1){
-  const group=new THREE.Group();
-
-  group.position.set(x,getGroundHeight(x,z),z);
-  group.scale.setScalar(size);
-
-  for(let i=0;i<4;i++){
-    const bush=new THREE.Mesh(
-      bushGeometry,
-      pick(leafMats)
-    );
-
-    bush.position.set(
-      (random()-.5)*1.4,
-      .35+random()*.35,
-      (random()-.5)*1.4
-    );
-
-    bush.scale.set(
-      .8+random()*.45,
-      .55+random()*.35,
-      .8+random()*.45
-    );
-
-    group.add(bush);
-  }
-
-  scene.add(group);
-}
+/* تم تعطيل إنشاء الأشجار والشجيرات بالكامل حسب طلبك. */
 
 /* ==================== النهر المتعرج ==================== */
 
@@ -1171,15 +1048,17 @@ const pinkBankLight=new THREE.MeshStandardMaterial({
 createRiverRibbon(riverCurve,7,8,.12,pinkBankMaterial);
 createRiverRibbon(riverCurve,7,-8,.12,pinkBankLight);
 
-/* مجرى الماء */
-const riverMaterial=new THREE.MeshStandardMaterial({
-  color:0x2e9fbb,
-  roughness:.12,
-  metalness:.18,
-  emissive:0x06212b,
-  emissiveIntensity:.18,
-  transparent:true,
-  opacity:.94,
+/* قاع رملي طبيعي ظاهر من خلال الماء */
+const riverBedMaterial=new THREE.MeshStandardMaterial({
+  color:0x89947a,roughness:1,metalness:0,side:THREE.DoubleSide
+});
+createRiverRibbon(riverCurve,6.65,0,.035,riverBedMaterial);
+
+/* مياه نهر عذبة شفافة */
+const riverMaterial=new THREE.MeshPhysicalMaterial({
+  color:0x8ad9e8,roughness:.075,metalness:.015,
+  clearcoat:.62,clearcoatRoughness:.08,transmission:.18,
+  thickness:.55,transparent:true,opacity:.62,depthWrite:false,
   side:THREE.DoubleSide
 });
 
@@ -1193,368 +1072,1088 @@ const river=createRiverRibbon(
 const riverBasePositions=river.geometry.attributes.position.array.slice();
 const riverGlints=[];
 const riverGlintMaterial=new THREE.MeshBasicMaterial({
-  color:0xe7ffff,transparent:true,opacity:.52,
-  depthWrite:false,blending:THREE.AdditiveBlending
+  color:0xfff2cf,
+  transparent:true,
+  opacity:.78,
+  depthWrite:false,
+  blending:THREE.AdditiveBlending
 });
-for(let i=0;i<28;i++){
+for(let i=0;i<52;i++){
   const glint=new THREE.Mesh(new THREE.PlaneGeometry(1.4,.075),riverGlintMaterial.clone());
   glint.rotation.x=-Math.PI/2;
   glint.renderOrder=3;
   scene.add(glint);
   riverGlints.push({mesh:glint,offset:i/28});
-}/* ==================== العشب الكثيف المتحرك مع الرياح وخطوات الشخصيات ==================== */
+}/* ==================== العشب الكثيف المتحرك مع الرياح وخطوات الشخصيات ==================== */;
+/* ==================== العشب الكثيف المتحرك ==================== */
 
-const GRASS_INSTANCE_COUNT=62000;
+const GRASS_FIELD_SIZE=440;
+const GRASS_FIELD_MIN=-220;
+
+// المسافة بين مراكز خصل العشب
+const GRASS_SPACING=.56;
+
+// عدد الخلايا محسوب على مساحة الأرض
+const GRASS_GRID_SIDE=Math.ceil(GRASS_FIELD_SIZE/GRASS_SPACING);
+const GRASS_CELL_SIZE=GRASS_FIELD_SIZE/GRASS_GRID_SIDE;
+
+// السعة القصوى قبل استبعاد النيل ومنطقة البداية
+const GRASS_INSTANCE_COUNT=GRASS_GRID_SIDE*GRASS_GRID_SIDE;
+
 const GRASS_ACTOR_LIMIT=21;
+
 const grassActorUniforms=Array.from(
   {length:GRASS_ACTOR_LIMIT},
   ()=>new THREE.Vector4(0,0,0,0)
 );
-const grassUniformState={time:0,actorCount:0,actors:grassActorUniforms};
 
-function createGrassBladeGeometry(){
-  const positions=[
-    -.075,0,0,  .075,0,0,  0,1,0,
-    0,0,-.075, 0,0,.075,  0,1,0,
-    -.055,0,-.055, .055,0,.055, 0,1,0
-  ];
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
+const grassUniformState={
+  time:0,
+  actorCount:0,
+  actors:grassActorUniforms
+};
 
-function createGrassField(){
-  const geometry=createGrassBladeGeometry();
-  const material=new THREE.MeshStandardMaterial({
-    color:0xffffff,vertexColors:true,roughness:1,
-    side:THREE.DoubleSide
-  });
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.uGrassTime={value:grassUniformState.time};
-    shader.uniforms.uGrassActorCount={value:grassUniformState.actorCount};
-    shader.uniforms.uGrassActors={value:grassUniformState.actors};
-    shader.vertexShader=shader.vertexShader.replace(
-      '#include <common>',
-      '#include <common>\nuniform float uGrassTime;\nuniform int uGrassActorCount;\nuniform vec4 uGrassActors[21];'
-    );
-    shader.vertexShader=shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      [
-        'vec3 transformed = vec3( position );',
-        'float bladeHeight = clamp(position.y,0.0,1.0);',
-        'vec3 grassWorld = (modelMatrix * instanceMatrix * vec4(position,1.0)).xyz;',
-        'float windWave = sin(uGrassTime*1.45 + grassWorld.x*0.055 + grassWorld.z*0.047);',
-        'vec2 bend = vec2(0.085*windWave, 0.045*cos(uGrassTime*1.1 + grassWorld.z*0.06));',
-        'for(int actorIndex=0; actorIndex<21; actorIndex++){',
-        '  if(actorIndex<uGrassActorCount){',
-        '    vec2 away = grassWorld.xz - uGrassActors[actorIndex].xy;',
-        '    float actorDistance = length(away);',
-        '    float actorInfluence = (1.0-smoothstep(0.25,2.5,actorDistance))*uGrassActors[actorIndex].z;',
-        '    bend += (away/(actorDistance+0.001))*actorInfluence*0.72;',
-        '  }',
-        '}',
-        'transformed.x += bend.x*bladeHeight*bladeHeight;',
-        'transformed.z += bend.y*bladeHeight*bladeHeight;'
-      ].join('\n')
-    );
-    material.userData.grassShader=shader;
-  };
-
-  const grass=new THREE.InstancedMesh(
-    geometry,material,GRASS_INSTANCE_COUNT
-  );
-  grass.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  grass.frustumCulled=false;
-  const dummy=new THREE.Object3D();
-  const tint=new THREE.Color();
-  const grassColors=[0x376c32,0x3d7435,0x467c39,0x4a803d];
-  let placed=0;
-  let attempts=0;
-
-  while(placed<GRASS_INSTANCE_COUNT&&attempts<GRASS_INSTANCE_COUNT*4){
-    attempts++;
-    const x=-214+random()*428;
-    const z=-214+random()*428;
-    if(getRiverDistance(x,z)<10.5)continue;
-    if(Math.hypot(x,z)<2.2)continue;
-
-    const scale=.72+random()*.62;
-    const height=.48+random()*.66;
-    dummy.position.set(x,terrainHeightAt(x,z)-.065,z);
-    dummy.rotation.set(0,0,0);
-    dummy.scale.set(scale,height,scale);
-    dummy.updateMatrix();
-    grass.setMatrixAt(placed,dummy.matrix);
-    tint.setHex(grassColors[Math.floor(random()*grassColors.length)]);
-    grass.setColorAt(placed,tint);
-    placed++;
-  }
-
-  grass.count=placed;
-  grass.instanceMatrix.needsUpdate=true;
-  if(grass.instanceColor)grass.instanceColor.needsUpdate=true;
-  scene.add(grass);
-  return grass;
-}
+/* ==================== حساب مسافة النيل ==================== */
 
 const riverDistanceSamples=riverCurve.getPoints(120);
 
 function getRiverDistance(x,z){
   let nearest=Infinity;
+
   for(const point of riverDistanceSamples){
-    const distance=Math.hypot(x-point.x,z-point.z);
+    const distance=Math.hypot(
+      x-point.x,
+      z-point.z
+    );
+
     if(distance<nearest)nearest=distance;
   }
+
   return nearest;
+}
+
+/* ==================== خريطة استبعاد منطقة النيل ==================== */
+
+const GRASS_RIVER_MASK_STEP=2.5;
+
+const GRASS_RIVER_MASK_SIDE=Math.ceil(
+  GRASS_FIELD_SIZE/GRASS_RIVER_MASK_STEP
+);
+
+const grassRiverMask=new Uint8Array(
+  GRASS_RIVER_MASK_SIDE*GRASS_RIVER_MASK_SIDE
+);
+
+for(let iz=0;iz<GRASS_RIVER_MASK_SIDE;iz++){
+  for(let ix=0;ix<GRASS_RIVER_MASK_SIDE;ix++){
+
+    const x=GRASS_FIELD_MIN+
+      (ix+.5)*GRASS_RIVER_MASK_STEP;
+
+    const z=GRASS_FIELD_MIN+
+      (iz+.5)*GRASS_RIVER_MASK_STEP;
+
+    const index=iz*GRASS_RIVER_MASK_SIDE+ix;
+
+    if(getRiverDistance(x,z)<12){
+      grassRiverMask[index]=1;
+    }
+  }
+}
+
+function isGrassNearRiver(x,z){
+
+  const ix=Math.max(0,Math.min(
+    GRASS_RIVER_MASK_SIDE-1,
+    Math.floor(
+      (x-GRASS_FIELD_MIN)/GRASS_RIVER_MASK_STEP
+    )
+  ));
+
+  const iz=Math.max(0,Math.min(
+    GRASS_RIVER_MASK_SIDE-1,
+    Math.floor(
+      (z-GRASS_FIELD_MIN)/GRASS_RIVER_MASK_STEP
+    )
+  ));
+
+  return grassRiverMask[
+    iz*GRASS_RIVER_MASK_SIDE+ix
+  ]===1;
+}
+
+/* ==================== شكل خصلة العشب ==================== */
+
+function createGrassBladeGeometry(){
+
+  const positions=[
+
+    // الشفرة الأولى
+    -.04,0,0,
+     .04,0,0,
+     .01,1,0,
+
+    // الشفرة الثانية
+    0,0,-.04,
+    0,0,.04,
+    0,1,.01,
+
+    // الشفرة الثالثة
+    -.035,0,-.035,
+     .035,0,.035,
+     .01,1,.01,
+
+    // الشفرة الرابعة
+    -.035,0,.035,
+     .035,0,-.035,
+    -.01,1,.01
+  ];
+
+  const geometry=new THREE.BufferGeometry();
+
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(positions,3)
+  );
+
+  geometry.computeVertexNormals();
+
+  return geometry;
+}
+
+/* ==================== إنشاء العشب ==================== */
+
+function createGrassField(){
+
+  const geometry=createGrassBladeGeometry();
+
+  const material=new THREE.MeshStandardMaterial({
+    color:0xffffff,
+    vertexColors:true,
+    roughness:1,
+    side:THREE.DoubleSide
+  });
+
+  material.onBeforeCompile=shader=>{
+
+    shader.uniforms.uGrassTime={
+      value:grassUniformState.time
+    };
+
+    shader.uniforms.uGrassActorCount={
+      value:grassUniformState.actorCount
+    };
+
+    shader.uniforms.uGrassActors={
+      value:grassUniformState.actors
+    };
+
+    shader.vertexShader=shader.vertexShader.replace(
+      '#include <common>',
+      '#include <common>\nuniform float uGrassTime;\nuniform int uGrassActorCount;\nuniform vec4 uGrassActors[21];'
+    );
+
+    shader.vertexShader=shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      [
+        'vec3 transformed = vec3(position);',
+
+        'float bladeHeight = clamp(position.y,0.0,1.0);',
+
+        'vec3 grassWorld = (modelMatrix * instanceMatrix * vec4(position,1.0)).xyz;',
+
+        // حركة الرياح
+        'float windWave = sin(uGrassTime*1.25 + grassWorld.x*0.055 + grassWorld.z*0.047);',
+
+        'vec2 bend = vec2(',
+        '  0.065*windWave,',
+        '  0.035*cos(uGrassTime*1.05 + grassWorld.z*0.06)',
+        ');',
+
+        // استجابة العشب للشخصيات
+        'for(int actorIndex=0; actorIndex<21; actorIndex++){',
+
+        '  if(actorIndex<uGrassActorCount){',
+
+        '    vec2 away = grassWorld.xz-uGrassActors[actorIndex].xy;',
+
+        '    float actorDistance=length(away);',
+
+        '    float actorInfluence=(1.0-smoothstep(0.25,2.5,actorDistance))*uGrassActors[actorIndex].z;',
+
+        '    bend+=(away/(actorDistance+0.001))*actorInfluence*0.65;',
+
+        '  }',
+
+        '}',
+
+        'transformed.x+=bend.x*bladeHeight*bladeHeight;',
+
+        'transformed.z+=bend.y*bladeHeight*bladeHeight;'
+
+      ].join('\n')
+    );
+
+    material.userData.grassShader=shader;
+  };
+
+  const grass=new THREE.InstancedMesh(
+    geometry,
+    material,
+    GRASS_INSTANCE_COUNT
+  );
+
+  grass.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+
+  grass.frustumCulled=false;
+
+  const dummy=new THREE.Object3D();
+
+  const tint=new THREE.Color();
+
+  const grassColors=[
+    0x376c32,
+    0x3d7435,
+    0x467c39,
+    0x4a803d,
+    0x528542
+  ];
+
+  let placed=0;
+
+  /*
+    ترتيب الخلايا متداخل ومنتشر على الأرض،
+    بحيث يمكن تخفيض عدد الخصلات لاحقًا
+    في إعدادات الجودة من غير أن تتركز في ناحية واحدة.
+  */
+
+  for(let n=0;n<GRASS_INSTANCE_COUNT;n++){
+
+    const sampleIndex=
+      (n*104729)%GRASS_INSTANCE_COUNT;
+
+    const ix=sampleIndex%GRASS_GRID_SIDE;
+
+    const iz=Math.floor(
+      sampleIndex/GRASS_GRID_SIDE
+    );
+
+    const x=GRASS_FIELD_MIN+
+      (ix+.5)*GRASS_CELL_SIZE+
+      (random()-.5)*GRASS_CELL_SIZE*.20;
+
+    const z=GRASS_FIELD_MIN+
+      (iz+.5)*GRASS_CELL_SIZE+
+      (random()-.5)*GRASS_CELL_SIZE*.20;
+
+    // إبعاد العشب عن النيل
+    if(isGrassNearRiver(x,z))continue;
+
+    // ترك مساحة صغيرة عند بداية الشخصية
+    if(Math.hypot(x,z)<2.2)continue;
+
+    // اختلاف بسيط وطبيعي في حجم الخصل
+    const scale=.82+random()*.28;
+
+    // أقصر من العشب القديم
+    const height=.32+random()*.12;
+
+    dummy.position.set(
+      x,
+      terrainHeightAt(x,z)-.065,
+      z
+    );
+
+    dummy.rotation.set(
+      0,
+      random()*Math.PI*2,
+      0
+    );
+
+    dummy.scale.set(
+      scale,
+      height,
+      scale
+    );
+
+    dummy.updateMatrix();
+
+    grass.setMatrixAt(
+      placed,
+      dummy.matrix
+    );
+
+    tint.setHex(
+      grassColors[
+        Math.floor(random()*grassColors.length)
+      ]
+    );
+
+    grass.setColorAt(
+      placed,
+      tint
+    );
+
+    placed++;
+  }
+
+  grass.count=placed;
+
+  grass.userData.fullCount=placed;
+  grass.userData.densitySpacing=GRASS_CELL_SIZE;
+
+  grass.instanceMatrix.needsUpdate=true;
+
+  if(grass.instanceColor){
+    grass.instanceColor.needsUpdate=true;
+  }
+
+  scene.add(grass);
+
+  console.log('عدد خصلات العشب:',placed);
+
+  return grass;
 }
 
 const grassField=createGrassField();
 
-/* ==================== رذاذ وتموجات عند ملامسة الماء ==================== */
 
-const waterParticles=[];
-const waterRings=[];
+/* ==================== رذاذ وتموجات عند ملامسة الماء ==================== */const waterParticles=[],waterRings=[],waterImpacts=[],wetPatches=[],wetDroplets=[],coins=[];
+let totalCoins=0;
+
 const waterDropGeometry=new THREE.SphereGeometry(.075,7,6);
 const waterDropMaterial=new THREE.MeshBasicMaterial({
   color:0xcaf7ff,transparent:true,opacity:.9,depthWrite:false
 });
 const waterRingGeometry=new THREE.TorusGeometry(.28,.018,5,24);
 
-function createWaterSplash(x,z){
-  const baseY=terrainHeightAt(x,z)+.34;
-  for(let i=0;i<7;i++){
+function getWaterSurfaceHeight(x,z){
+  return getGroundHeight(x,z)+.22;
+}
+
+function addWaterImpact(x,z,strength=1,life=2.4){
+  waterImpacts.push({x,z,strength,life,maxLife:life});
+  if(waterImpacts.length>48)waterImpacts.shift();
+}
+
+function createWaterSplash(x,z,intensity=1){
+  const y=getWaterSurfaceHeight(x,z)+.08;
+
+  for(let i=0;i<Math.max(3,Math.round(7*intensity));i++){
     const drop=new THREE.Mesh(waterDropGeometry,waterDropMaterial);
-    drop.position.set(x,baseY,z);
+    drop.position.set(x,y,z);
     scene.add(drop);
-    const angle=(i/7)*Math.PI*2+random()*.25;
-    const speed=1.2+random()*1.7;
+
+    const a=i/7*Math.PI*2+random()*.25;
+    const speed=(1+random()*1.65)*intensity;
+
     waterParticles.push({
       mesh:drop,
       velocity:new THREE.Vector3(
-        Math.cos(angle)*speed,
-        1.1+random()*1.8,
-        Math.sin(angle)*speed
+        Math.cos(a)*speed,
+        .9+random()*1.8*intensity,
+        Math.sin(a)*speed
       ),
-      life:.48+random()*.16
+      life:.42+random()*.24
     });
   }
 
   const ring=new THREE.Mesh(
     waterRingGeometry,
     new THREE.MeshBasicMaterial({
-      color:0xb9f5ff,transparent:true,opacity:.62,depthWrite:false
+      color:0xc8f8ff,
+      transparent:true,
+      opacity:.68,
+      depthWrite:false
     })
   );
+
   ring.rotation.x=Math.PI/2;
-  ring.position.set(x,baseY-.12,z);
+  ring.position.set(x,y-.12,z);
   scene.add(ring);
-  waterRings.push({mesh:ring,life:.58,material:ring.material});
+
+  waterRings.push({mesh:ring,life:.72,material:ring.material});
+  addWaterImpact(x,z,.8*intensity,2);
 }
 
-let playerWaterStepTimer=0;
-let environmentTime=0;
+function createWetPatch(x,z){
+  if(getRiverDistance(x,z)<5)return;
 
-function updateEnvironment(dt){
+  const geometry=new THREE.CircleGeometry(.18+random()*.18,14);
+  const material=new THREE.MeshBasicMaterial({
+    color:0x426c63,
+    transparent:true,
+    opacity:.24,
+    depthWrite:false,
+    side:THREE.DoubleSide
+  });
+
+  const patch=new THREE.Mesh(geometry,material);
+  patch.rotation.x=-Math.PI/2;
+  patch.position.set(x,getGroundHeight(x,z)+.025,z);
+  patch.scale.set(1,.55,1);
+  scene.add(patch);
+
+  wetPatches.push({
+    mesh:patch,
+    material,
+    life:8+random()*5,
+    maxLife:13
+  });
+
+  if(wetPatches.length>70){
+    const old=wetPatches.shift();
+    scene.remove(old.mesh);
+    old.mesh.geometry.dispose();
+    old.material.dispose();
+  }
+}
+
+function createPlayerDrip(x,y,z){
+  const drop=new THREE.Mesh(waterDropGeometry,waterDropMaterial);
+  drop.position.set(x,y,z);
+  scene.add(drop);
+
+  wetDroplets.push({
+    mesh:drop,
+    velocity:new THREE.Vector3(
+      (random()-.5)*.25,
+      -2.8-random()*1.2,
+      (random()-.5)*.25
+    ),
+    life:.75
+  });
+}
+
+/* تلّة صخرية غير منتظمة ومتشققة، والشلال يسقط من حافتها داخل النهر */
+function createWaterfallFeature(){
+  const source=riverCurve.getPointAt(.035);
+  const tangent=riverCurve.getTangentAt(.035).normalize();
+  const sideX=tangent.z;
+  const sideZ=-tangent.x;
+
+  const center=source.clone().addScaledVector(tangent,-5.2);
+  const width=10.5;
+  const depth=12.5;
+
+  const heightAt=(x,z)=>{
+    const r=(x*x)/(width*width)+(z*z)/(depth*depth);
+    if(r>=1)return 0;
+
+    return 11.2*Math.pow(1-r,.62)*(
+      1+
+      .085*Math.sin(x*.79+z*.42)+
+      .055*Math.cos(z*.91-x*.31)+
+      .035*Math.sin((x-z)*1.7)
+    );
+  };
+
+  const positions=[];
+  const colors=[];
+  const indices=[];
+  const nx=34;
+  const nz=38;
+
+  const dark=new THREE.Color(0x4b5a52);
+  const light=new THREE.Color(0x8b9786);
+
+  for(let iz=0;iz<=nz;iz++){
+    const lz=-depth+iz/nz*depth*2;
+
+    for(let ix=0;ix<=nx;ix++){
+      const lx=-width+ix/nx*width*2;
+
+      const x=center.x+sideX*lx+tangent.x*lz;
+      const z=center.z+sideZ*lx+tangent.z*lz;
+
+      positions.push(
+        x,
+        terrainHeightAt(x,z)+heightAt(lx,lz),
+        z
+      );
+
+      const shade=THREE.MathUtils.clamp(
+        .35+
+        .22*Math.sin(lx*.7+lz*.45)+
+        .12*Math.cos(lz*1.1),
+        .08,
+        .82
+      );
+
+      const c=dark.clone().lerp(light,shade);
+      colors.push(c.r,c.g,c.b);
+    }
+  }
+
+  for(let iz=0;iz<nz;iz++){
+    for(let ix=0;ix<nx;ix++){
+      const a=iz*(nx+1)+ix;
+      const b=a+1;
+      const c=a+nx+1;
+      const d=c+1;
+
+      indices.push(a,c,b,b,c,d);
+    }
+  }
+
+  const hillGeo=new THREE.BufferGeometry();
+  hillGeo.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(positions,3)
+  );
+  hillGeo.setAttribute(
+    'color',
+    new THREE.Float32BufferAttribute(colors,3)
+  );
+  hillGeo.setIndex(indices);
+  hillGeo.computeVertexNormals();
+
+  const hillMaterial=new THREE.MeshStandardMaterial({
+    vertexColors:true,
+    roughness:.96,
+    metalness:.02,
+    flatShading:true,
+    side:THREE.DoubleSide
+  });
+
+  scene.add(new THREE.Mesh(hillGeo,hillMaterial));
+
+  /* شقوق صخرية متعرجة وفواصل غير منتظمة */
+  const cracks=[
+    [[-6.5,4.8],[-5.9,6.1],[-6.3,7.2],[-5.7,8.6]],
+    [[-3.7,5.7],[-4.1,7],[-3.5,8.1],[-3.9,9.5]],
+    [[-.8,5.6],[-1.3,6.8],[-.7,8],[-1.1,9.1]],
+    [[2.2,5.8],[1.6,7],[2.3,8.3],[1.9,9.4]],
+    [[4.8,5],[4.1,6.3],[4.6,7.4],[4,8.7]],
+    [[-7.4,1.2],[-6.4,2.3],[-6.9,3.7],[-6,4.6]],
+    [[7.1,1.5],[6.3,2.8],[6.8,4],[5.9,4.9]]
+  ];
+
+  const crackMat=new THREE.LineBasicMaterial({
+    color:0x29352f,
+    transparent:true,
+    opacity:.72
+  });
+
+  const shineMat=new THREE.LineBasicMaterial({
+    color:0xb0a995,
+    transparent:true,
+    opacity:.28
+  });
+
+  for(const path of cracks){
+    const pts=path.map(([lx,lz])=>{
+      const x=center.x+sideX*lx+tangent.x*lz;
+      const z=center.z+sideZ*lx+tangent.z*lz;
+
+      return new THREE.Vector3(
+        x,
+        terrainHeightAt(x,z)+heightAt(lx,lz)+.055,
+        z
+      );
+    });
+
+    scene.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      crackMat
+    ));
+
+    const highlights=pts.map(p=>
+      p.clone().add(new THREE.Vector3(.035,.035,.025))
+    );
+
+    scene.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(highlights),
+      shineMat
+    ));
+  }
+
+  const footX=source.x;
+  const footZ=source.z;
+  const bottomY=getWaterSurfaceHeight(footX,footZ)+.035;
+  const topY=terrainHeightAt(footX,footZ)+heightAt(0,5.2)-.12;
+
+  /* بركة صغيرة أعلى الشلال متصلة بمصدره */
+  const pool=new THREE.Mesh(
+    new THREE.CircleGeometry(1,40),
+    new THREE.MeshPhysicalMaterial({
+      color:0x91e5ef,
+      roughness:.06,
+      transmission:.2,
+      transparent:true,
+      opacity:.68,
+      depthWrite:false,
+      side:THREE.DoubleSide
+    })
+  );
+
+  pool.rotation.x=-Math.PI/2;
+  pool.position.set(
+    center.x+tangent.x*5.2,
+    topY+.018,
+    center.z+tangent.z*5.2
+  );
+  pool.scale.set(3,1.7,1);
+  scene.add(pool);
+
+  const columns=22;
+  const rows=24;
+  const curtainPositions=[];
+  const curtainIndices=[];
+
+  for(let row=0;row<=rows;row++){
+    const v=row/rows;
+
+    for(let col=0;col<=columns;col++){
+      const u=col/columns-.5;
+
+      curtainPositions.push(
+        footX+sideX*u*6.5,
+        topY-v*(topY-bottomY),
+        footZ+sideZ*u*6.5
+      );
+    }
+  }
+
+  for(let row=0;row<rows;row++){
+    for(let col=0;col<columns;col++){
+      const a=row*(columns+1)+col;
+      const b=a+1;
+      const c=a+columns+1;
+      const d=c+1;
+
+      curtainIndices.push(a,c,b,b,c,d);
+    }
+  }
+
+  const curtainGeo=new THREE.BufferGeometry();
+  curtainGeo.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(curtainPositions,3)
+  );
+  curtainGeo.setIndex(curtainIndices);
+  curtainGeo.computeVertexNormals();
+
+  const curtain=new THREE.Mesh(
+    curtainGeo,
+    new THREE.MeshPhysicalMaterial({
+      color:0x91e8f1,
+      roughness:.075,
+      clearcoat:.72,
+      clearcoatRoughness:.06,
+      transmission:.16,
+      transparent:true,
+      opacity:.72,
+      depthWrite:false,
+      side:THREE.DoubleSide
+    })
+  );
+
+  curtain.renderOrder=4;
+  scene.add(curtain);
+
+  return {
+    footX,
+    footZ,
+    topY,
+    bottomY,
+    curtain,
+    base:curtainPositions.slice(),
+    columns,
+    rows
+  };
+}
+
+const waterfallFeature=createWaterfallFeature();
+
+let playerWaterStepTimer=0;
+let playerWetTimer=0;
+let playerWetDripTimer=0;
+let environmentTime=0;
+let waterfallSplashTimer=0;function updateEnvironment(dt){
   environmentTime+=dt;
   updateDayNight(dt);
 
-  // تموج سطح النهر من دون تحريك ضفافه أو تغيير مسار الحلبة.
-  const position=river.geometry.attributes.position;
-  for(let i=0;i<position.count;i++){
-    const offset=i*3;
-    const x=riverBasePositions[offset];
-    const z=riverBasePositions[offset+2];
-    const wave=
-      Math.sin(environmentTime*2.0+x*.085+z*.052)*.052+
-      Math.sin(environmentTime*3.1-x*.043+z*.095)*.026;
-    position.array[offset+1]=riverBasePositions[offset+1]+wave;
+  /* الأجسام الغارقة تؤثر على سطح المياه حولها */
+  const waterBodies=[];
+
+  for(const monster of monsters){
+    if(
+      monster.dead&&
+      !monster.removed&&
+      monster.root&&
+      getRiverDistance(monster.root.position.x,monster.root.position.z)<4.6
+    ){
+      waterBodies.push({
+        x:monster.root.position.x,
+        z:monster.root.position.z
+      });
+    }
   }
+
+  const position=river.geometry.attributes.position;
+
+  for(let i=0;i<position.count;i++){
+    const k=i*3;
+    const x=riverBasePositions[k];
+    const z=riverBasePositions[k+2];
+
+    let wave=
+      Math.sin(environmentTime*1.15+x*.055+z*.032)*.038+
+      Math.sin(environmentTime*1.72-x*.031+z*.061)*.021;
+
+    for(const hit of waterImpacts){
+      const age=hit.maxLife-hit.life;
+      const d=Math.hypot(x-hit.x,z-hit.z);
+
+      wave+=
+        Math.sin(d*2.65-age*7.2)*
+        Math.exp(-d*.34)*
+        (hit.life/hit.maxLife)*
+        hit.strength*.105;
+    }
+
+    for(const body of waterBodies){
+      const d=Math.hypot(x-body.x,z-body.z);
+      wave-=Math.exp(-d*d/2.8)*.052;
+    }
+
+    for(const coin of coins){
+      if(!coin.inWater||!coin.landed)continue;
+
+      const d=Math.hypot(
+        x-coin.group.position.x,
+        z-coin.group.position.z
+      );
+
+      wave+=
+        Math.sin(d*3-environmentTime*4.2)*
+        Math.exp(-d*.65)*.018;
+    }
+
+    position.array[k+1]=riverBasePositions[k+1]+wave;
+  }
+
   position.needsUpdate=true;
   river.geometry.computeVertexNormals();
 
-  // شرائط لمعان تتحرك بطول الماء وتخفت أثناء الليل.
-  for(const glint of riverGlints){
-    const t=(glint.offset+environmentTime*.035)%1;
-    const point=riverCurve.getPointAt(t);
-    const tangent=riverCurve.getTangentAt(t);
-    glint.mesh.position.set(point.x,point.y+.34,point.z);
-    glint.mesh.rotation.y=Math.atan2(tangent.x,tangent.z);
-    glint.mesh.material.opacity=dayLightFactor*.58*(0.45+0.55*Math.sin(environmentTime*2+glint.offset*16)**2);
+  /* انسياب الشلال من حافة التلة */
+  const curtainPos=waterfallFeature.curtain.geometry.attributes.position;
+
+  for(let row=0;row<=waterfallFeature.rows;row++){
+    const v=row/waterfallFeature.rows;
+
+    for(let col=0;col<=waterfallFeature.columns;col++){
+      const u=col/waterfallFeature.columns-.5;
+      const k=(row*(waterfallFeature.columns+1)+col)*3;
+
+      curtainPos.array[k]=
+        waterfallFeature.base[k]+
+        Math.sin(environmentTime*3-v*10.5+u*4)*.045;
+
+      curtainPos.array[k+1]=waterfallFeature.base[k+1];
+
+      curtainPos.array[k+2]=
+        waterfallFeature.base[k+2]+
+        Math.cos(environmentTime*2.4-v*8+u*3)*.035;
+    }
   }
 
-  // العشب يميل مع الرياح وينفرج حول اللاعب والوحوش.
+  curtainPos.needsUpdate=true;
+  waterfallFeature.curtain.geometry.computeVertexNormals();
+
+  /* اصطدام مستمر عند نقطة سقوط الشلال */
+  waterfallSplashTimer=Math.max(0,waterfallSplashTimer-dt);
+
+  if(waterfallSplashTimer<=0){
+    createWaterSplash(
+      waterfallFeature.footX,
+      waterfallFeature.footZ,
+      1.25
+    );
+    waterfallSplashTimer=.42;
+  }
+
+  /* لمعان سطحي يتحرك بطول النهر */
+  for(const glint of riverGlints){
+    const t=(glint.offset+environmentTime*.022)%1;
+    const point=riverCurve.getPointAt(t);
+    const tangent=riverCurve.getTangentAt(t);
+
+    glint.mesh.position.set(
+      point.x,
+      getWaterSurfaceHeight(point.x,point.z)+.12,
+      point.z
+    );
+
+    glint.mesh.rotation.y=Math.atan2(tangent.x,tangent.z);
+
+    glint.mesh.material.opacity=
+      dayLightFactor*.42*
+      (.45+.55*Math.sin(environmentTime*1.4+glint.offset*16)**2);
+  }
+
+  /* تفاعل العشب مع اللاعب والوحوش والعملات القريبة */
   const shader=grassField.material.userData.grassShader;
   let actorCount=0;
-  const addActor=(x,z,strength)=>{
+
+  const addActor=(x,z,strength,radius)=>{
     if(actorCount>=GRASS_ACTOR_LIMIT)return;
-    grassActorUniforms[actorCount].set(x,z,strength,0);
+
+    grassActorUniforms[actorCount].set(
+      x,
+      z,
+      strength,
+      radius
+    );
+
     actorCount++;
   };
-  if(player&&player.visible)addActor(player.position.x,player.position.z,1);
-  for(const monster of monsters){
-    if(monster.dead||!monster.root||actorCount>=GRASS_ACTOR_LIMIT)continue;
-    addActor(monster.root.position.x,monster.root.position.z,.9);
+
+  if(player&&player.visible){
+    addActor(player.position.x,player.position.z,1,2.15);
   }
+
+  /* الجثامين القريبة من اللاعب تترك أثرًا مستمرًا على العشب */
+  for(const monster of monsters){
+    if(
+      !monster.root||
+      monster.removed||
+      !monster.dead||
+      monster.root.position.distanceTo(player.position)>22
+    )continue;
+
+    addActor(
+      monster.root.position.x,
+      monster.root.position.z,
+      .92,
+      3.1
+    );
+  }
+
+  /* العملات على العشب تؤثر في النباتات المحيطة بها */
+  for(const coin of coins){
+    if(actorCount>=GRASS_ACTOR_LIMIT)break;
+
+    if(
+      coin.landed&&
+      !coin.inWater&&
+      coin.group.position.distanceTo(player.position)<18
+    ){
+      addActor(
+        coin.group.position.x,
+        coin.group.position.z,
+        .32,
+        .85
+      );
+    }
+  }
+
+  /* الوحوش الحية المتحركة تؤثر على العشب أثناء المشي */
+  for(const monster of monsters){
+    if(actorCount>=GRASS_ACTOR_LIMIT)break;
+
+    if(
+      !monster.root||
+      monster.removed||
+      monster.dead||
+      !monster.isMoving||
+      monster.root.position.distanceTo(player.position)>22
+    )continue;
+
+    addActor(
+      monster.root.position.x,
+      monster.root.position.z,
+      .82,
+      2.5
+    );
+  }
+
   grassUniformState.time=environmentTime;
   grassUniformState.actorCount=actorCount;
+
   if(shader){
     shader.uniforms.uGrassTime.value=environmentTime;
     shader.uniforms.uGrassActorCount.value=actorCount;
   }
 
-  // رذاذ بسيط عند خطوات اللاعب داخل النهر.
-  playerWaterStepTimer=Math.max(0,playerWaterStepTimer-dt);
-  if(player&&player.userData.isMoving&&getRiverDistance(player.position.x,player.position.z)<4.8&&playerWaterStepTimer<=0){
-    createWaterSplash(player.position.x,player.position.z);
-    playerWaterStepTimer=.26;
+  /* ابتلال الشخصية أسفل الشلال */
+  const waterfallDistance=Math.hypot(
+    player.position.x-waterfallFeature.footX,
+    player.position.z-waterfallFeature.footZ
+  );
+
+  const underWaterfall=
+    waterfallDistance<4.3&&
+    player.position.y<waterfallFeature.topY&&
+    player.position.y+3.8>waterfallFeature.bottomY;
+
+  if(underWaterfall){
+    playerWetTimer=Math.max(playerWetTimer,18);
+  }else{
+    playerWetTimer=Math.max(0,playerWetTimer-dt);
   }
 
-  for(const monster of monsters){
-    if(!monster.root)continue;
-    monster.waterStepTimer=Math.max(0,(monster.waterStepTimer||0)-dt);
-    if(monster.isMoving&&!monster.dead&&getRiverDistance(monster.root.position.x,monster.root.position.z)<4.8&&monster.waterStepTimer<=0){
-      createWaterSplash(monster.root.position.x,monster.root.position.z);
-      monster.waterStepTimer=.38;
+  /* قطرات من الشخصية أثناء المشي بعد الابتلال */
+  if(playerWetTimer>0&&player.userData.isMoving){
+    playerWetDripTimer-=dt;
+
+    if(playerWetDripTimer<=0){
+      createPlayerDrip(
+        player.position.x+(random()-.5)*.8,
+        player.position.y+1.15,
+        player.position.z+(random()-.5)*.8
+      );
+
+      playerWetDripTimer=.42;
     }
   }
 
+  updatePlayerWetAppearance();
+
+  /* سقوط قطرات المياه وترك آثار بلل */
+  for(let i=wetDroplets.length-1;i>=0;i--){
+    const d=wetDroplets[i];
+
+    d.life-=dt;
+    d.velocity.y-=2.8*dt;
+    d.mesh.position.addScaledVector(d.velocity,dt);
+
+    const x=d.mesh.position.x;
+    const z=d.mesh.position.z;
+    const floor=getGroundHeight(x,z)+.06;
+
+    if(d.mesh.position.y<=floor){
+      if(getRiverDistance(x,z)<4.8){
+        addWaterImpact(x,z,.4,1.2);
+      }else{
+        createWetPatch(x,z);
+      }
+
+      d.life=0;
+    }
+
+    if(d.life<=0){
+      scene.remove(d.mesh);
+      wetDroplets.splice(i,1);
+    }
+  }
+
+  /* اختفاء بقع البلل بالتدريج */
+  for(let i=wetPatches.length-1;i>=0;i--){
+    const p=wetPatches[i];
+
+    p.life-=dt;
+    p.material.opacity=.24*Math.max(0,p.life/p.maxLife);
+
+    if(p.life<=0){
+      scene.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.material.dispose();
+      wetPatches.splice(i,1);
+    }
+  }
+
+  /* رذاذ عند خطوات اللاعب داخل النهر */
+  playerWaterStepTimer=Math.max(0,playerWaterStepTimer-dt);
+
+  if(
+    player.userData.isMoving&&
+    getRiverDistance(player.position.x,player.position.z)<4.8&&
+    playerWaterStepTimer<=0
+  ){
+    createWaterSplash(
+      player.position.x,
+      player.position.z,
+      .7
+    );
+
+    playerWaterStepTimer=.34;
+  }
+
+  /* رذاذ عند حركة الوحوش داخل المياه */
+  for(const monster of monsters){
+    if(!monster.root||monster.removed)continue;
+
+    monster.waterStepTimer=Math.max(
+      0,
+      (monster.waterStepTimer||0)-dt
+    );
+
+    if(
+      !monster.dead&&
+      monster.isMoving&&
+      getRiverDistance(monster.root.position.x,monster.root.position.z)<4.8&&
+      monster.waterStepTimer<=0
+    ){
+      createWaterSplash(
+        monster.root.position.x,
+        monster.root.position.z,
+        .85
+      );
+
+      monster.waterStepTimer=.42;
+    }
+  }
+
+  /* تحديث قطرات الرذاذ */
   for(let i=waterParticles.length-1;i>=0;i--){
-    const particle=waterParticles[i];
-    particle.life-=dt;
-    particle.velocity.y-=5.2*dt;
-    particle.mesh.position.addScaledVector(particle.velocity,dt);
-    const scale=Math.max(.05,particle.life/.64);
-    particle.mesh.scale.setScalar(scale);
-    if(particle.life<=0){
-      scene.remove(particle.mesh);
+    const p=waterParticles[i];
+
+    p.life-=dt;
+    p.velocity.y-=5.2*dt;
+    p.mesh.position.addScaledVector(p.velocity,dt);
+    p.mesh.scale.setScalar(Math.max(.05,p.life/.64));
+
+    if(p.life<=0){
+      scene.remove(p.mesh);
       waterParticles.splice(i,1);
     }
   }
+
+  /* تحديث حلقات اصطدام المياه */
   for(let i=waterRings.length-1;i>=0;i--){
-    const ripple=waterRings[i];
-    ripple.life-=dt;
-    const progress=1-Math.max(0,ripple.life)/.58;
-    ripple.mesh.scale.setScalar(1+progress*2.3);
-    ripple.material.opacity=Math.max(0,ripple.life/.58)*.62;
-    if(ripple.life<=0){
-      scene.remove(ripple.mesh);
-      ripple.material.dispose();
+    const r=waterRings[i];
+
+    r.life-=dt;
+    const progress=1-Math.max(0,r.life)/.72;
+
+    r.mesh.scale.setScalar(1+progress*2.6);
+    r.material.opacity=Math.max(0,r.life/.72)*.68;
+
+    if(r.life<=0){
+      scene.remove(r.mesh);
+      r.material.dispose();
       waterRings.splice(i,1);
     }
   }
-}
 
-/* ==================== صخور ضفاف النهر ==================== */
+  for(let i=waterImpacts.length-1;i>=0;i--){
+    waterImpacts[i].life-=dt;
 
-function createRock(x,z,size,material,collidable=true){
-  const rock=new THREE.Mesh(
-    rockGeometry,
-    material||pick(pinkRockMats)
-  );
-
-  rock.position.set(
-    x,
-    getGroundHeight(x,z)+size*.32,
-    z
-  );
-
-  rock.rotation.set(
-    random()*.7,
-    random()*Math.PI*2,
-    random()*.6
-  );
-
-  rock.scale.set(
-    size*(.8+random()*.35),
-    size*(.45+random()*.5),
-    size*(.7+random()*.4)
-  );
-
-  scene.add(rock);
-
-  if(collidable&&Math.hypot(x,z)>18){
-    addCollider(x,z,size*.7,size*.7);
+    if(waterImpacts[i].life<=0){
+      waterImpacts.splice(i,1);
+    }
   }
 
-  return rock;
+  updateCoins(dt);
 }
 
-for(let i=0;i<100;i++){
-  const t=.08+random()*.84;
-  const point=riverCurve.getPointAt(t);
-  const tangent=riverCurve.getTangentAt(t);
-
-  const side=random()>.5?1:-1;
-  const offset=9+random()*9;
-
-  const x=point.x-tangent.z*offset*side;
-  const z=point.z+tangent.x*offset*side;
-
-  const size=.6+random()*2.6;
-
-  createRock(
-    x,
-    z,
-    size,
-    pick(pinkRockMats),
-    Math.hypot(x,z)>22
-  );
-}
-
-/* صخور كبيرة حول المشهد */
-for(let i=0;i<55;i++){
-  const angle=random()*Math.PI*2;
-  const radius=65+random()*130;
-
-  const x=Math.cos(angle)*radius;
-  const z=Math.sin(angle)*radius;
-
-  createRock(
-    x,
-    z,
-    1.2+random()*4,
-    pick(pinkRockMats),
-    true
-  );
-}
-
-/* ==================== تضاريس خضراء مفتوحة بدون شجيرات أو أشجار ==================== */
-
-/* ==================== العالم المفتوح داخل القبة الزجاجية ==================== */
-
-/* ==================== أطراف العالم ==================== */
-
-const edgeRockMaterial=mat('edgeRock',0x536957);
-
-for(let i=0;i<45;i++){
-  const angle=random()*Math.PI*2;
-  const radius=205+random()*12;
-
-  const x=Math.cos(angle)*radius;
-  const z=Math.sin(angle)*radius;
-
-  createRock(
-    x,
-    z,
-    5+random()*10,
-    edgeRockMaterial,
-    true
-  );
-}
+/* ==================== الصخور العشوائية والأشجار معطلة ==================== *//* تم إلغاء إنشاء الصخور العشوائية على الضفاف وحول العالم وأطراف الخريطة.
+   التلّة الصخرية المرتبطة بالشلال هي التكوين الصخري الوحيد. */
 
 /* ==================== حدود العالم ==================== */
 
-/* إبقاء مساحة اللعب داخل الخريطة */
 function insideWorld(x,z){
   return Math.abs(x)<215&&Math.abs(z)<215;
 }
 
-/* نقطة البداية أرضها طبيعية وخالية من الصخور */
 const spawnGround=getGroundHeight(0,0);
 
 console.log('Glass dome world created.');
-console.log('Open grassland, animated river, day/night cycle and character systems ready.');/* ==================== الشخصية وحركات مستودع 0 ==================== */
+console.log('Open grassland, animated river, waterfall and character systems ready.');
+
+/* ==================== الشخصية وحركات مستودع 0 ==================== */
 
 const player=new THREE.Group();
 scene.add(player);
@@ -1571,8 +2170,6 @@ const MONSTER_URL='https://raw.githubusercontent.com/myapdo2-cmyk/0/main/Paladin
 
 const MONSTER_COUNT=20;
 const monsters=[];
-
-/* حالة تحميل اللعبة */
 
 const loadingElement=document.getElementById('loading');
 const hintElement=document.getElementById('hint');
@@ -1736,6 +2333,16 @@ const ANIMATION_CATEGORIES=[
   }
 ];
 
+/* بدائل للحركات الأساسية فقط عند تعذر تحميل الملف الأساسي */
+const LOCOMOTION_FALLBACKS={
+  idle:['idle2','idle3','idle4','idle5'],
+  walk:['walk2'],
+  run:['run2','walk'],
+  strafe:['strafe2','walk'],
+  turn:['turn2','idle'],
+  jump:['jump2','idle']
+};
+
 if(ANIMATION_FILES.length!==51){
   console.error('Expected 51 character animation files, found:',ANIMATION_FILES.length);
 }
@@ -1758,6 +2365,51 @@ let pendingLoopName=null;
 
 let loadedAnimationCount=0;
 let failedAnimationCount=0;
+let playerWetLookApplied=false;
+
+/* مظهر البلل على خامات الشخصية، من غير تغيير المجسم أو الحركة */
+function updatePlayerWetAppearance(){
+  if(!playerModel)return;
+
+  const wet=playerWetTimer>0;
+  if(wet===playerWetLookApplied)return;
+
+  playerModel.traverse(object=>{
+    if(!object.isMesh||!object.material)return;
+
+    const list=Array.isArray(object.material)
+      ?object.material
+      :[object.material];
+
+    for(const material of list){
+      if(!material.userData.wetOriginal){
+        material.userData.wetOriginal={
+          roughness:Number.isFinite(material.roughness)
+            ?material.roughness
+            :.72,
+          metalness:Number.isFinite(material.metalness)
+            ?material.metalness
+            :0
+        };
+      }
+
+      const original=material.userData.wetOriginal;
+
+      material.roughness=wet
+        ?Math.max(.075,original.roughness*.32)
+        :original.roughness;
+
+      if('metalness' in material){
+        material.metalness=wet
+          ?Math.min(.42,original.metalness+.07)
+          :original.metalness;
+      }
+    }
+  });
+
+  player.userData.isWet=wet;
+  playerWetLookApplied=wet;
+}
 
 /* ==================== أدوات الأنيميشن ==================== */
 
@@ -1765,7 +2417,6 @@ function getReadyAnimation(list){
   const ready=list.filter(name=>animationActions[name]);
 
   if(!ready.length)return null;
-
   if(ready.length===1)return ready[0];
 
   const available=ready.filter(name=>name!==currentActionName);
@@ -1793,6 +2444,7 @@ function dampAngle(current,target,lambda,dt){
 
 function rotateToward(object,target,speed,dt){
   const difference=angleDifference(target,object.rotation.y);
+
   const step=THREE.MathUtils.clamp(
     difference,
     -speed*dt,
@@ -1800,15 +2452,13 @@ function rotateToward(object,target,speed,dt){
   );
 
   object.rotation.y=normalizeAngle(object.rotation.y+step);
-
   return Math.abs(difference)<=.075;
 }
 
 /*
-  منع حركة الجذر الأفقية داخل FBX:
-  نحافظ على حركة الجسم والرجلين والارتفاع الرأسي،
-  لكن نثبّت انتقال الجذر/الحوض في X و Z.
-  الحركة الفعلية للمكان يتحكم فيها نظام اللعبة وحده.
+  تثبيت انتقال الجذر الأفقي داخل ملفات FBX.
+  شكل الحركة الأصلي يظل محفوظًا، بينما الحركة الفعلية للمكان
+  تظل تحت تحكم نظام اللعبة.
 */
 function makeInPlaceClip(originalClip){
   const clip=originalClip.clone();
@@ -1836,8 +2486,10 @@ function makeInPlaceClip(originalClip){
   return clip;
 }
 
-/* انتقال ناعم بين حركات اللاعب */
+/* مدة انتقال ناعمة بين حلقات الوقوف والمشي والجري */
+const LOOP_CROSSFADE=.28;
 
+/* الانتقال بين الحركات المتكررة من غير إعادة تشغيل الحركة نفسها */
 function playLoop(name){
   if(!mixer||!name)return;
 
@@ -1856,7 +2508,7 @@ function playLoop(name){
   const previous=currentAction;
 
   if(activeOneShotAction){
-    activeOneShotAction.fadeOut(.10);
+    activeOneShotAction.fadeOut(.12);
     activeOneShotAction=null;
     oneShotPlaying=false;
   }
@@ -1870,9 +2522,9 @@ function playLoop(name){
   next.play();
 
   if(previous&&previous!==next){
-    next.crossFadeFrom(previous,.20,false);
+    next.crossFadeFrom(previous,LOOP_CROSSFADE,false);
   }else{
-    next.fadeIn(.20);
+    next.fadeIn(LOOP_CROSSFADE);
   }
 
   currentAction=next;
@@ -1893,7 +2545,7 @@ function playOneShot(name){
   const previous=currentAction;
 
   if(activeOneShotAction&&activeOneShotAction!==next){
-    activeOneShotAction.fadeOut(.08);
+    activeOneShotAction.fadeOut(.10);
   }
 
   next.enabled=true;
@@ -1905,9 +2557,9 @@ function playOneShot(name){
   next.play();
 
   if(previous&&previous!==next){
-    next.crossFadeFrom(previous,.14,false);
+    next.crossFadeFrom(previous,.16,false);
   }else{
-    next.fadeIn(.14);
+    next.fadeIn(.16);
   }
 
   currentAction=next;
@@ -1965,9 +2617,9 @@ function playMonsterLoop(monster,key){
   next.play();
 
   if(previous&&previous!==next){
-    next.crossFadeFrom(previous,.20,false);
+    next.crossFadeFrom(previous,LOOP_CROSSFADE,false);
   }else{
-    next.fadeIn(.20);
+    next.fadeIn(LOOP_CROSSFADE);
   }
 
   monster.currentAction=next;
@@ -2048,7 +2700,10 @@ function setupMonsterAnimationController(monster){
     monster.currentActionName=null;
 
     if(!monster.dead){
-      playMonsterLoop(monster,monster.desiredAnimation||'idle');
+      playMonsterLoop(
+        monster,
+        monster.desiredAnimation||'idle'
+      );
     }
   });
 
@@ -2243,7 +2898,9 @@ document.getElementById('animationsButton').addEventListener('click',openAnimati
 document.getElementById('animationsClose').addEventListener('click',closeAnimationPanel);
 
 animationOverlay.addEventListener('pointerdown',e=>{
-  if(e.target===animationOverlay)closeAnimationPanel();
+  if(e.target===animationOverlay){
+    closeAnimationPanel();
+  }
 });
 
 buildAnimationButtons();
@@ -2295,6 +2952,26 @@ async function loadAllAnimations(){
 
   await Promise.all(workers);
 
+  /* بديل من نفس فئة الحركة الأساسية إذا فشل ملفها */
+  for(const [missingKey,candidates] of Object.entries(LOCOMOTION_FALLBACKS)){
+    if(animationActions[missingKey])continue;
+
+    const sourceKey=candidates.find(key=>animationActions[key]);
+
+    if(!sourceKey)continue;
+
+    const fallbackClip=animationActions[sourceKey].getClip().clone();
+    fallbackClip.name=missingKey+'_fallback';
+    animationActions[missingKey]=mixer.clipAction(fallbackClip);
+
+    console.warn(
+      'Locomotion fallback:',
+      missingKey,
+      'uses',
+      sourceKey
+    );
+  }
+
   playerAnimationsReady=true;
   player.userData.animationReady=true;
 
@@ -2309,13 +2986,14 @@ async function loadAllAnimations(){
 
   if(!currentActionName){
     const idle=getReadyAnimation(ANIM.idle);
-    if(idle)playLoop(idle);
+
+    if(idle){
+      playLoop(idle);
+    }
   }
 
   updateLoadingScreen();
-}
-
-function onAnimationLoaded(key){
+}function onAnimationLoaded(key){
   if(pendingOneShot===key){
     pendingOneShot=null;
     playOneShot(key);
@@ -2343,6 +3021,7 @@ function updatePlayerHealth(){
   const ratio=Math.max(0,playerHealth/PLAYER_MAX_HEALTH);
 
   playerHealthFill.style.width=(ratio*100)+'%';
+
   playerHealthLabel.textContent=
     'صحة اللاعب: '+Math.ceil(playerHealth)+' / '+PLAYER_MAX_HEALTH;
 
@@ -2373,7 +3052,9 @@ function damagePlayer(amount){
   }
 }
 
-updatePlayerHealth();/* ==================== شريط صحة الوحوش ==================== */
+updatePlayerHealth();
+
+/* ==================== شريط صحة الوحوش ==================== */
 
 function createMonsterHealthBar(){
   const canvas=document.createElement('canvas');
@@ -2434,6 +3115,7 @@ function updateMonsterHealthBar(monster){
   ctx.fillStyle='#ffffff';
   ctx.font='bold 17px Arial';
   ctx.textAlign='center';
+
   ctx.fillText(
     Math.ceil(monster.health)+' / '+monster.maxHealth,
     128,17
@@ -2442,7 +3124,364 @@ function updateMonsterHealthBar(monster){
   sprite.userData.texture.needsUpdate=true;
 }
 
-/* ==================== إسقاط الوحش عند انتهاء صحته ==================== */
+/* ==================== العملات الذهبية المنقوش عليها رمز الشخصية ==================== */
+
+const coinGoldMaterial=new THREE.MeshStandardMaterial({
+  color:0xe7b63c,
+  metalness:.88,
+  roughness:.23
+});
+
+const coinRimMaterial=new THREE.MeshStandardMaterial({
+  color:0xffd96b,
+  metalness:.92,
+  roughness:.18
+});
+
+const coinBodyGeometry=new THREE.CylinderGeometry(.27,.27,.075,32);
+const coinRimGeometry=new THREE.TorusGeometry(.265,.018,7,32);
+const coinPortraitGeometry=new THREE.CircleGeometry(.185,32);
+
+function createCoinPortraitTexture(){
+  const canvas=document.createElement('canvas');
+  canvas.width=256;
+  canvas.height=256;
+
+  const ctx=canvas.getContext('2d');
+
+  ctx.fillStyle='#c3922d';
+  ctx.beginPath();
+  ctx.arc(128,128,118,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.strokeStyle='#ffe49a';
+  ctx.lineWidth=9;
+  ctx.beginPath();
+  ctx.arc(128,128,108,0,Math.PI*2);
+  ctx.stroke();
+
+  /* نقش وجه وكتفين مبسط على سطح العملة */
+  ctx.fillStyle='#f6d77d';
+  ctx.beginPath();
+  ctx.arc(128,92,43,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle='#77501d';
+  ctx.beginPath();
+  ctx.moveTo(83,93);
+  ctx.quadraticCurveTo(82,38,128,42);
+  ctx.quadraticCurveTo(177,40,176,96);
+  ctx.quadraticCurveTo(155,68,128,72);
+  ctx.quadraticCurveTo(105,69,83,93);
+  ctx.fill();
+
+  ctx.strokeStyle='#80571d';
+  ctx.lineWidth=6;
+  ctx.lineCap='round';
+
+  ctx.beginPath();
+  ctx.moveTo(111,99);
+  ctx.lineTo(119,99);
+  ctx.moveTo(137,99);
+  ctx.lineTo(145,99);
+  ctx.moveTo(128,104);
+  ctx.lineTo(124,119);
+  ctx.lineTo(132,121);
+  ctx.moveTo(111,137);
+  ctx.quadraticCurveTo(128,149,145,137);
+  ctx.stroke();
+
+  ctx.fillStyle='#f4d27a';
+  ctx.beginPath();
+  ctx.moveTo(62,222);
+  ctx.quadraticCurveTo(67,158,128,157);
+  ctx.quadraticCurveTo(190,158,194,222);
+  ctx.closePath();
+  ctx.fill();
+
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.anisotropy=4;
+
+  return texture;
+}
+
+const coinPortraitMaterial=new THREE.MeshStandardMaterial({
+  map:createCoinPortraitTexture(),
+  metalness:.55,
+  roughness:.32,
+  side:THREE.DoubleSide
+});
+
+function createCoinMesh(){
+  const group=new THREE.Group();
+
+  const body=new THREE.Mesh(
+    coinBodyGeometry,
+    coinGoldMaterial
+  );
+  group.add(body);
+
+  const rim=new THREE.Mesh(
+    coinRimGeometry,
+    coinRimMaterial
+  );
+  rim.rotation.x=-Math.PI/2;
+  rim.position.y=.012;
+  group.add(rim);
+
+  const front=new THREE.Mesh(
+    coinPortraitGeometry,
+    coinPortraitMaterial
+  );
+  front.rotation.x=-Math.PI/2;
+  front.position.y=.039;
+  group.add(front);
+
+  const back=new THREE.Mesh(
+    coinPortraitGeometry,
+    coinPortraitMaterial
+  );
+  back.rotation.x=Math.PI/2;
+  back.position.y=-.039;
+  group.add(back);
+
+  return group;
+}
+
+function updateCoinScore(){
+  const el=document.getElementById('coinScore');
+
+  if(el){
+    el.textContent='🪙 النقاط: '+totalCoins;
+  }
+}
+
+function dropCoinsFromMonster(monster){
+  for(let i=0;i<10;i++){
+    const angle=i/10*Math.PI*2+random()*.22;
+    const speed=1+random()*1.55;
+    const group=createCoinMesh();
+
+    group.position.set(
+      monster.root.position.x,
+      monster.root.position.y+1.1+random()*.45,
+      monster.root.position.z
+    );
+
+    group.rotation.set(
+      (random()-.5)*.9,
+      random()*Math.PI*2,
+      (random()-.5)*.9
+    );
+
+    scene.add(group);
+
+    coins.push({
+      group,
+      velocity:new THREE.Vector3(
+        Math.cos(angle)*speed,
+        2.4+random()*2.1,
+        Math.sin(angle)*speed
+      ),
+      angularVelocity:new THREE.Vector3(
+        (random()-.5)*8,
+        (random()-.5)*5,
+        (random()-.5)*8
+      ),
+      landed:false,
+      inWater:false,
+      age:0
+    });
+  }
+}
+
+function updateCoins(dt){
+  for(let i=coins.length-1;i>=0;i--){
+    const coin=coins[i];
+    coin.age+=dt;
+
+    if(!coin.landed){
+      coin.velocity.y-=12.5*dt;
+      coin.group.position.addScaledVector(coin.velocity,dt);
+
+      coin.group.rotation.x+=coin.angularVelocity.x*dt;
+      coin.group.rotation.y+=coin.angularVelocity.y*dt;
+      coin.group.rotation.z+=coin.angularVelocity.z*dt;
+
+      const x=coin.group.position.x;
+      const z=coin.group.position.z;
+      const inWater=getRiverDistance(x,z)<3.65;
+
+      const floor=inWater
+        ?getWaterSurfaceHeight(x,z)
+        :getGroundHeight(x,z);
+
+      if(coin.group.position.y<=floor+.07&&coin.velocity.y<=0){
+        coin.group.position.y=floor+.07;
+        coin.velocity.set(0,0,0);
+        coin.landed=true;
+        coin.inWater=inWater;
+
+        if(inWater){
+          createWaterSplash(x,z,.8);
+          addWaterImpact(x,z,1.05,2.1);
+        }
+      }
+    }else{
+      coin.group.rotation.x=THREE.MathUtils.damp(
+        coin.group.rotation.x,0,7,dt
+      );
+
+      coin.group.rotation.z=THREE.MathUtils.damp(
+        coin.group.rotation.z,0,7,dt
+      );
+
+      coin.group.rotation.y+=dt*(coin.inWater?.35:.12);
+
+      if(coin.inWater){
+        coin.group.position.y=
+          getWaterSurfaceHeight(
+            coin.group.position.x,
+            coin.group.position.z
+          )+
+          .07+
+          Math.sin(environmentTime*2.2+coin.age)*.025;
+      }
+    }
+
+    if(coin.group.position.distanceTo(player.position)<1.45){
+      totalCoins++;
+      updateCoinScore();
+
+      scene.remove(coin.group);
+      coins.splice(i,1);
+    }
+  }
+}
+
+/* ==================== تلاشي الوحش من الرأس إلى القدم بعد 5 ثوانٍ ==================== */
+
+function prepareMonsterDissolve(monster){
+  if(monster.dissolveState||!monster.model)return;
+
+  const bounds=new THREE.Box3().setFromObject(monster.model);
+  const minY=bounds.min.y;
+  const maxY=bounds.max.y;
+  const materials=[];
+
+  monster.model.traverse(object=>{
+    if(!object.isMesh||!object.material)return;
+
+    const originals=Array.isArray(object.material)
+      ?object.material
+      :[object.material];
+
+    const clones=originals.map(original=>{
+      const material=original.clone();
+
+      material.transparent=true;
+      material.depthWrite=false;
+
+      material.onBeforeCompile=shader=>{
+        shader.uniforms.uDissolveCutoff={value:maxY};
+        shader.uniforms.uDissolveFeather={value:.22};
+
+        shader.vertexShader=shader.vertexShader.replace(
+          '#include <common>',
+          '#include <common>\nvarying float vDissolveWorldY;'
+        );
+
+        shader.vertexShader=shader.vertexShader.replace(
+          '#include <worldpos_vertex>',
+          '#include <worldpos_vertex>\nvDissolveWorldY=worldPosition.y;'
+        );
+
+        shader.fragmentShader=shader.fragmentShader.replace(
+          '#include <common>',
+          '#include <common>\nvarying float vDissolveWorldY;\nuniform float uDissolveCutoff;\nuniform float uDissolveFeather;'
+        );
+
+        shader.fragmentShader=shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          [
+            '#include <color_fragment>',
+            'float dissolveNoise=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);',
+            'if(vDissolveWorldY>uDissolveCutoff+(dissolveNoise-.5)*uDissolveFeather)discard;',
+            'float dissolveAlpha=1.0-smoothstep(uDissolveCutoff-uDissolveFeather,uDissolveCutoff,vDissolveWorldY);',
+            'diffuseColor.a*=dissolveAlpha;'
+          ].join('\n')
+        );
+
+        material.userData.dissolveShader=shader;
+      };
+
+      material.customProgramCacheKey=()=>
+        'monster-head-to-feet-dissolve-v1';
+
+      material.needsUpdate=true;
+      materials.push(material);
+
+      return material;
+    });
+
+    object.material=Array.isArray(object.material)
+      ?clones
+      :clones[0];
+  });
+
+  monster.dissolveState={
+    minY,
+    maxY,
+    materials
+  };
+}
+
+function updateMonsterDissolve(monster){
+  if(monster.deathTime<5)return;
+
+  if(!monster.dissolveState){
+    prepareMonsterDissolve(monster);
+  }
+
+  const state=monster.dissolveState;
+
+  if(!state)return;
+
+  const progress=THREE.MathUtils.clamp(
+    (monster.deathTime-5)/1.8,
+    0,
+    1
+  );
+
+  const cutoff=
+    state.maxY-progress*(state.maxY-state.minY);
+
+  for(const material of state.materials){
+    const shader=material.userData.dissolveShader;
+
+    if(shader&&shader.uniforms.uDissolveCutoff){
+      shader.uniforms.uDissolveCutoff.value=cutoff;
+    }
+  }
+
+  if(progress>=1&&!monster.removed){
+    monster.removed=true;
+    monster.root.visible=false;
+
+    if(monster.mixer){
+      monster.mixer.stopAllAction();
+    }
+
+    for(const material of state.materials){
+      material.dispose();
+    }
+
+    scene.remove(monster.root);
+  }
+}
+
+/* ==================== موت الوحش وإسقاط العملات ==================== */
 
 function killMonster(monster){
   if(monster.dead)return;
@@ -2451,10 +3490,34 @@ function killMonster(monster){
   monster.health=0;
   monster.healthBar.visible=false;
 
-  monster.deathRoll=-Math.PI/2;
+  monster.deathRoll=0;
   monster.deathTime=0;
   monster.attackTimer=0;
   monster.desiredAnimation='death';
+  monster.removed=false;
+  monster.dissolveState=null;
+
+  dropCoinsFromMonster(monster);
+
+  if(
+    getRiverDistance(
+      monster.root.position.x,
+      monster.root.position.z
+    )<4.6
+  ){
+    addWaterImpact(
+      monster.root.position.x,
+      monster.root.position.z,
+      2,
+      3.2
+    );
+
+    createWaterSplash(
+      monster.root.position.x,
+      monster.root.position.z,
+      1.7
+    );
+  }
 
   if(monster.actions&&monster.actions.death){
     monster.deathAnimationActive=true;
@@ -2480,9 +3543,7 @@ function damageMonster(monster,amount){
   }else{
     playMonsterOneShot(monster,'hit');
   }
-}
-
-/* ==================== ضرب الوحوش القريبة ==================== */
+}/* ==================== ضرب الوحوش القريبة ==================== */
 
 let lastAttackTime=0;
 
@@ -2511,7 +3572,7 @@ function damageNearestMonster(group){
   let nearestDistance=6.5;
 
   for(const monster of monsters){
-    if(monster.dead)continue;
+    if(monster.dead||monster.removed)continue;
 
     const dx=monster.root.position.x-player.position.x;
     const dz=monster.root.position.z-player.position.z;
@@ -2559,6 +3620,8 @@ function monsterSpotIsClear(x,z){
   }
 
   for(const monster of monsters){
+    if(!monster.root||monster.removed)continue;
+
     const dx=x-monster.root.position.x;
     const dz=z-monster.root.position.z;
 
@@ -2592,11 +3655,13 @@ function addMonster(template,index){
   }
 
   const root=new THREE.Group();
+
   root.position.set(
     position.x,
     getGroundHeight(position.x,position.z),
     position.z
   );
+
   root.rotation.y=random()*Math.PI*2;
 
   const fallPivot=new THREE.Group();
@@ -2621,6 +3686,8 @@ function addMonster(template,index){
     maxHealth:100,
     health:100,
     dead:false,
+    removed:false,
+    dissolveState:null,
 
     phase:random()*Math.PI*2,
     bobSpeed:1.1+random()*.7,
@@ -2636,8 +3703,10 @@ function addMonster(template,index){
     attackTimer:0,
     hitFlash:0,
 
-    deathRoll:-Math.PI/2,
+    deathRoll:0,
     deathTime:0,
+
+    moveVelocity:new THREE.Vector3(),
 
     mixer:null,
     actions:{},
@@ -2648,7 +3717,10 @@ function addMonster(template,index){
     pendingOneShot:null,
     pendingLoopName:'idle',
     desiredAnimation:'idle',
-    deathAnimationActive:false
+    deathAnimationActive:false,
+
+    isMoving:false,
+    waterStepTimer:0
   };
 
   monsters.push(monster);
@@ -2707,7 +3779,8 @@ async function loadMonsters(){
       addMonster(template,i+1);
     }
 
-    hintElement.textContent='تم إنشاء الوحوش. جاري تحميل حركاتها الخمس...';
+    hintElement.textContent=
+      'تم إنشاء الوحوش. جاري تحميل حركاتها الخمس...';
 
     await loadMonsterAnimationClips();
 
@@ -2737,6 +3810,7 @@ function updateMonsters(dt,time){
   if(!monsters.length)return;
 
   for(const monster of monsters){
+    if(monster.removed)continue;
 
     if(monster.mixer){
       monster.mixer.update(dt);
@@ -2747,44 +3821,33 @@ function updateMonsters(dt,time){
       monster.root.position.z
     );
 
+    /* الوحش يظل في مكانه، ثم يتلاشى من الرأس للقدم بعد 5 ثوانٍ */
     if(monster.dead){
       monster.deathTime+=dt;
-
-      if(!monster.deathAnimationActive){
-        monster.fallPivot.rotation.x=THREE.MathUtils.damp(
-          monster.fallPivot.rotation.x,
-          monster.deathRoll,
-          3.8,
-          dt
-        );
-
-        monster.fallPivot.position.y=THREE.MathUtils.damp(
-          monster.fallPivot.position.y,
-          1.05,
-          3.8,
-          dt
-        );
-
-        monster.fallPivot.rotation.z=THREE.MathUtils.damp(
-          monster.fallPivot.rotation.z,
-          .035,
-          3,
-          dt
-        );
-      }
-
+      updateMonsterDissolve(monster);
       continue;
     }
 
-    monster.attackCooldown=Math.max(0,monster.attackCooldown-dt);
-    monster.attackTimer=Math.max(0,monster.attackTimer-dt);
-    monster.hitFlash=Math.max(0,monster.hitFlash-dt);
+    monster.attackCooldown=Math.max(
+      0,
+      monster.attackCooldown-dt
+    );
+
+    monster.attackTimer=Math.max(
+      0,
+      monster.attackTimer-dt
+    );
+
+    monster.hitFlash=Math.max(
+      0,
+      monster.hitFlash-dt
+    );
 
     const dx=player.position.x-monster.root.position.x;
     const dz=player.position.z-monster.root.position.z;
     const distance=Math.hypot(dx,dz);
 
-    let isChasing=false;
+    let canChase=false;
     let monsterTurning=false;
     monster.isMoving=false;
 
@@ -2804,37 +3867,66 @@ function updateMonsters(dt,time){
 
       monsterTurning=!aligned;
 
-      if(
+      canChase=
         distance>3.4&&
         wasAligned&&
         aligned&&
-        !monster.oneShotPlaying
-      ){
-        isChasing=true;
-        monster.isMoving=true;
-
-        const monsterSpeed=2.25;
-        const moveX=Math.sin(monster.root.rotation.y)*monsterSpeed*dt;
-        const moveZ=Math.cos(monster.root.rotation.y)*monsterSpeed*dt;
-
-        const nextX=monster.root.position.x+moveX;
-        const nextZ=monster.root.position.z+moveZ;
-
-        if(
-          Math.abs(nextX)<205&&
-          !blocked(nextX,monster.root.position.z)
-        ){
-          monster.root.position.x=nextX;
-        }
-
-        if(
-          Math.abs(nextZ)<205&&
-          !blocked(monster.root.position.x,nextZ)
-        ){
-          monster.root.position.z=nextZ;
-        }
-      }
+        !monster.oneShotPlaying;
     }
+
+    /* تسارع وتباطؤ تدريجيان بدل بدء الحركة والتوقف المفاجئين */
+    const targetSpeed=canChase?2.25:0;
+    const velocityTargetX=
+      canChase?Math.sin(monster.root.rotation.y)*targetSpeed:0;
+    const velocityTargetZ=
+      canChase?Math.cos(monster.root.rotation.y)*targetSpeed:0;
+
+    monster.moveVelocity.x=THREE.MathUtils.damp(
+      monster.moveVelocity.x,
+      velocityTargetX,
+      canChase?7.5:9,
+      dt
+    );
+
+    monster.moveVelocity.z=THREE.MathUtils.damp(
+      monster.moveVelocity.z,
+      velocityTargetZ,
+      canChase?7.5:9,
+      dt
+    );
+
+    const nextX=
+      monster.root.position.x+
+      monster.moveVelocity.x*dt;
+
+    const nextZ=
+      monster.root.position.z+
+      monster.moveVelocity.z*dt;
+
+    if(
+      Math.abs(nextX)<205&&
+      !blocked(nextX,monster.root.position.z)
+    ){
+      monster.root.position.x=nextX;
+    }else{
+      monster.moveVelocity.x=0;
+    }
+
+    if(
+      Math.abs(nextZ)<205&&
+      !blocked(monster.root.position.x,nextZ)
+    ){
+      monster.root.position.z=nextZ;
+    }else{
+      monster.moveVelocity.z=0;
+    }
+
+    const currentSpeed=Math.hypot(
+      monster.moveVelocity.x,
+      monster.moveVelocity.z
+    );
+
+    monster.isMoving=currentSpeed>.28;
 
     monster.root.position.y=getGroundHeight(
       monster.root.position.x,
@@ -2842,13 +3934,18 @@ function updateMonsters(dt,time){
     );
 
     monster.desiredAnimation=
-      isChasing?'walk':'idle';
+      monster.isMoving?'walk':'idle';
 
     if(!monster.oneShotPlaying){
-      playMonsterLoop(monster,monster.desiredAnimation);
+      playMonsterLoop(
+        monster,
+        monster.desiredAnimation
+      );
     }
 
-    const wave=Math.sin(time*monster.bobSpeed+monster.phase);
+    const wave=Math.sin(
+      time*monster.bobSpeed+monster.phase
+    );
 
     if(!monster.actions.idle&&!monster.oneShotPlaying){
       monster.fallPivot.position.y=
@@ -3056,9 +4153,7 @@ function triggerSpell(){
   playAnimationGroup('spell');
 }
 
-window.triggerPlayerEnergy=triggerEnergy;
-
-/* ==================== إعدادات الدراعة ==================== */
+window.triggerPlayerEnergy=triggerEnergy;/* ==================== إعدادات الدراعة ==================== */
 
 const GAMEPAD_BUTTONS=[
   {index:0,label:'✕ Cross'},
@@ -3136,18 +4231,28 @@ function loadControlSettings(){
     if(saved){
       if(saved.bindings){
         for(const def of GAMEPAD_BUTTONS){
-          if(GAMEPAD_ACTIONS.some(a=>a.value===saved.bindings[def.index])){
+          if(
+            GAMEPAD_ACTIONS.some(
+              a=>a.value===saved.bindings[def.index]
+            )
+          ){
             settings.bindings[def.index]=saved.bindings[def.index];
           }
         }
       }
 
       if(Number.isFinite(saved.deadZone)){
-        settings.deadZone=Math.max(.05,Math.min(.35,saved.deadZone));
+        settings.deadZone=Math.max(
+          .05,
+          Math.min(.35,saved.deadZone)
+        );
       }
 
       if(Number.isFinite(saved.lookSpeed)){
-        settings.lookSpeed=Math.max(.5,Math.min(5,saved.lookSpeed));
+        settings.lookSpeed=Math.max(
+          .5,
+          Math.min(5,saved.lookSpeed)
+        );
       }
     }
   }catch(e){
@@ -3184,7 +4289,9 @@ document.getElementById('settingsButton').addEventListener('click',openSettings)
 document.getElementById('settingsClose').addEventListener('click',closeSettings);
 
 settingsOverlay.addEventListener('pointerdown',e=>{
-  if(e.target===settingsOverlay)closeSettings();
+  if(e.target===settingsOverlay){
+    closeSettings();
+  }
 });
 
 function buildBindingControls(){
@@ -3236,12 +4343,14 @@ function syncSettingsUI(){
 
 deadZoneRange.addEventListener('input',()=>{
   settings.deadZone=Number(deadZoneRange.value);
+
   document.getElementById('deadZoneValue').textContent=
     settings.deadZone.toFixed(2);
 });
 
 lookSpeedRange.addEventListener('input',()=>{
   settings.lookSpeed=Number(lookSpeedRange.value);
+
   document.getElementById('lookSpeedValue').textContent=
     settings.lookSpeed.toFixed(1);
 });
@@ -3262,7 +4371,9 @@ document.getElementById('resetSettings').addEventListener('click',()=>{
 });
 
 buildBindingControls();
-syncSettingsUI();/* ==================== أوامر اللاعب والكيبورد ==================== */
+syncSettingsUI();
+
+/* ==================== أوامر اللاعب والكيبورد ==================== */
 
 let grounded=true;
 let jumpVelocity=0;
@@ -3323,7 +4434,7 @@ function updateGuardState(){
   );
 }
 
-/* دوران 180 درجة في المكان دون تحريك اللاعب */
+/* دوران 180 درجة في المكان */
 function triggerTurn180(){
   if(!gameAssetsReady||playerDefeated)return;
 
@@ -3337,7 +4448,13 @@ function triggerTurn180(){
 addEventListener('keydown',e=>{
   keys[e.code]=true;
 
-  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
+  if([
+    'Space',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight'
+  ].includes(e.code)){
     e.preventDefault();
   }
 
@@ -3449,17 +4566,26 @@ document.getElementById('energyButton').addEventListener('pointerdown',e=>{
 
 document.getElementById('drawButton').addEventListener('pointerdown',e=>{
   e.preventDefault();
-  if(gameAssetsReady)playAnimationGroup('draw');
+
+  if(gameAssetsReady){
+    playAnimationGroup('draw');
+  }
 });
 
 document.getElementById('attackButton').addEventListener('pointerdown',e=>{
   e.preventDefault();
-  if(gameAssetsReady)playAnimationGroup('attack');
+
+  if(gameAssetsReady){
+    playAnimationGroup('attack');
+  }
 });
 
 document.getElementById('slashButton').addEventListener('pointerdown',e=>{
   e.preventDefault();
-  if(gameAssetsReady)playAnimationGroup('slash');
+
+  if(gameAssetsReady){
+    playAnimationGroup('slash');
+  }
 });
 
 const protectButton=document.getElementById('protectButton');
@@ -3504,9 +4630,7 @@ runButton.addEventListener('pointerdown',e=>{
 
 runButton.addEventListener('pointerup',stopMobileRun);
 runButton.addEventListener('pointercancel',stopMobileRun);
-runButton.addEventListener('lostpointercapture',stopMobileRun);
-
-/* ==================== قراءة دراع PlayStation ==================== */
+runButton.addEventListener('lostpointercapture',stopMobileRun);/* ==================== قراءة دراع PlayStation ==================== */
 
 let gamepadForward=0;
 let gamepadSide=0;
@@ -3599,7 +4723,10 @@ function readGamepad(){
   gamepadGuardHold=false;
   gamepadRunHold=false;
 
-  const pads=navigator.getGamepads?navigator.getGamepads():[];
+  const pads=navigator.getGamepads
+    ?navigator.getGamepads()
+    :[];
+
   let pad=null;
 
   for(const p of pads){
@@ -3613,9 +4740,9 @@ function readGamepad(){
 
   const status=document.getElementById('status');
 
-  status.textContent=pad?
-    'دراع متصل: '+(pad.id||'PlayStation'):
-    'وحدة التحكم: غير متصلة';
+  status.textContent=pad
+    ?'دراع متصل: '+(pad.id||'PlayStation')
+    :'وحدة التحكم: غير متصلة';
 
   if(!pad){
     for(let i=0;i<previousButtons.length;i++){
@@ -3695,7 +4822,7 @@ function updateAnimationState(dt,forward,side,turningNow){
     return;
   }
 
-  /* الدوران يتم والشخصية ثابتة في مكانها */
+  /* الدوران يتم مع الحفاظ على انتقال الحركة بسلاسة */
   if(turningNow){
     const turnDirection=angleDifference(
       targetPlayerYaw,
@@ -3728,10 +4855,7 @@ function updateAnimationState(dt,forward,side,turningNow){
       return;
     }
 
-    /*
-      الحركة الجانبية تتحول لاتجاه أمامي بعد أن يلف اللاعب نحوه،
-      لذلك نستخدم دورة المشي الأمامية ولا نجعل الجسم يتحرك عكس الأنيميشن.
-    */
+    /* المشي الأمامي مع الحفاظ على اتجاه اللاعب */
     const name=getReadyAnimation(ANIM.walk);
 
     if(name&&!isCurrentFrom(ANIM.walk)){
@@ -3746,7 +4870,9 @@ function updateAnimationState(dt,forward,side,turningNow){
   if(idleName&&!isCurrentFrom(ANIM.idle)){
     playLoop(idleName);
   }
-}/* ==================== الكاميرا والماوس ==================== */
+}
+
+/* ==================== الكاميرا والماوس ==================== */
 
 let yaw=0;
 let pitch=.25;
@@ -3770,10 +4896,11 @@ window.addEventListener('mouseleave',()=>{
 });
 
 renderer.domElement.addEventListener('wheel',e=>{
-  distance=Math.max(6,Math.min(25,distance+e.deltaY*.012));
-});
-
-/* ==================== تحديث حركة اللاعب ==================== */
+  distance=Math.max(
+    6,
+    Math.min(25,distance+e.deltaY*.012)
+  );
+});/* ==================== تحديث حركة اللاعب ==================== */
 
 const clock=new THREE.Clock();
 const FIXED_STEP=1/60;
@@ -3781,13 +4908,18 @@ let accumulator=0;
 
 const PLAYER_TURN_SPEED=4.2;
 const PLAYER_TURN_THRESHOLD=.065;
+
+/* سرعة اللاعب تتغير تدريجيًا بدل الانتقال المفاجئ */
+const playerMoveVelocity=new THREE.Vector3();
+
 const MOVEMENT_ATTACK_NAMES=new Set([
   'attack','slash','slash2','slash3','slash4','slash5',
   'highSpinAttack','kick','kick2','slideAttack','jumpAttack'
 ]);
 
 function canMoveDuringAttack(){
-  return oneShotPlaying&&MOVEMENT_ATTACK_NAMES.has(currentActionName);
+  return oneShotPlaying&&
+    MOVEMENT_ATTACK_NAMES.has(currentActionName);
 }
 
 function updatePlayerMovement(dt){
@@ -3811,21 +4943,26 @@ function updatePlayerMovement(dt){
     inputLength=1;
   }
 
-  const movementIntent=inputLength>.17&&!playerDefeated;
-
-  isMoving=movementIntent;
-  player.userData.isMoving=isMoving;
+  const movementIntent=
+    inputLength>.17&&
+    !playerDefeated;
 
   /*
     اتجاه الحركة المطلوب محسوب من اتجاه الكاميرا.
-    اللاعب يلف أولًا في مكانه، ولا يتحرك أثناء الدوران.
+    اللاعب يلف أولًا في مكانه.
   */
   if(movementIntent&&!scriptedTurn180){
-    const f=forward/Math.hypot(forward,side);
-    const s=side/Math.hypot(forward,side);
+    const length=Math.hypot(forward,side)||1;
+    const f=forward/length;
+    const s=side/length;
 
-    const desiredX=Math.sin(yaw)*f+Math.cos(yaw)*s;
-    const desiredZ=Math.cos(yaw)*f-Math.sin(yaw)*s;
+    const desiredX=
+      Math.sin(yaw)*f+
+      Math.cos(yaw)*s;
+
+    const desiredZ=
+      Math.cos(yaw)*f-
+      Math.sin(yaw)*s;
 
     targetPlayerYaw=Math.atan2(desiredX,desiredZ);
   }
@@ -3836,7 +4973,8 @@ function updatePlayerMovement(dt){
   );
 
   const wasScriptedTurn=scriptedTurn180;
-  const turningNow=Math.abs(turnDifference)>PLAYER_TURN_THRESHOLD;
+  const turningNow=
+    Math.abs(turnDifference)>PLAYER_TURN_THRESHOLD;
 
   if(turningNow){
     const turnStep=THREE.MathUtils.clamp(
@@ -3857,48 +4995,95 @@ function updatePlayerMovement(dt){
     }
   }
 
-  /*
-    لا توجد أي إزاحة مكانية أثناء الدوران.
-    الحركة للأمام تبدأ فقط بعد أن يصبح اتجاه الشخصية مضبوطًا.
-  */
   const aligned=Math.abs(
-    angleDifference(targetPlayerYaw,player.rotation.y)
+    angleDifference(
+      targetPlayerYaw,
+      player.rotation.y
+    )
   )<=PLAYER_TURN_THRESHOLD;
 
-  if(
+  const canMoveNow=
     movementIntent&&
     aligned&&
     !scriptedTurn180&&
     !wasScriptedTurn&&
-    (!oneShotPlaying||canMoveDuringAttack())
+    (!oneShotPlaying||canMoveDuringAttack());
+
+  const crouched=
+    !!keys.KeyC||
+    gamepadCrouchToggle;
+
+  const running=
+    !!keys.KeyR||
+    gamepadRunHold||
+    mobileRunActive;
+
+  const targetSpeed=canMoveNow
+    ?(crouched?4.5:(running?14:9))
+    :0;
+
+  const targetVelocityX=canMoveNow
+    ?Math.sin(player.rotation.y)*targetSpeed
+    :0;
+
+  const targetVelocityZ=canMoveNow
+    ?Math.cos(player.rotation.y)*targetSpeed
+    :0;
+
+  /*
+    تسارع تدريجي عند بدء المشي والجري،
+    وتباطؤ تدريجي عند ترك أزرار الحركة.
+  */
+  playerMoveVelocity.x=THREE.MathUtils.damp(
+    playerMoveVelocity.x,
+    targetVelocityX,
+    canMoveNow?9:13,
+    dt
+  );
+
+  playerMoveVelocity.z=THREE.MathUtils.damp(
+    playerMoveVelocity.z,
+    targetVelocityZ,
+    canMoveNow?9:13,
+    dt
+  );
+
+  const nextX=
+    player.position.x+
+    playerMoveVelocity.x*dt;
+
+  const nextZ=
+    player.position.z+
+    playerMoveVelocity.z*dt;
+
+  if(
+    Math.abs(nextX)<205&&
+    !blocked(nextX,player.position.z)
   ){
-    const crouched=!!keys.KeyC||gamepadCrouchToggle;
-    const running=!!keys.KeyR||gamepadRunHold||mobileRunActive;
-
-    const speed=(crouched?4.5:(running?14:9))*dt;
-
-    const moveX=Math.sin(player.rotation.y)*speed;
-    const moveZ=Math.cos(player.rotation.y)*speed;
-
-    const nextX=player.position.x+moveX;
-    const nextZ=player.position.z+moveZ;
-
-    if(
-      Math.abs(nextX)<205&&
-      !blocked(nextX,player.position.z)
-    ){
-      player.position.x=nextX;
-    }
-
-    if(
-      Math.abs(nextZ)<205&&
-      !blocked(player.position.x,nextZ)
-    ){
-      player.position.z=nextZ;
-    }
+    player.position.x=nextX;
+  }else{
+    playerMoveVelocity.x=0;
   }
 
-  /* تثبيت قدم اللاعب على سطح الطريق أو الرصيف */
+  if(
+    Math.abs(nextZ)<205&&
+    !blocked(player.position.x,nextZ)
+  ){
+    player.position.z=nextZ;
+  }else{
+    playerMoveVelocity.z=0;
+  }
+
+  /* الأنيميشن يستمر حتى تنتهي سرعة الحركة الفعلية */
+  isMoving=
+    Math.hypot(
+      playerMoveVelocity.x,
+      playerMoveVelocity.z
+    )>.28;
+
+  player.userData.isMoving=isMoving;
+
+  /* تثبيت قدم اللاعب على الأرض أو سطح المشي */
   const floorHeight=getGroundHeight(
     player.position.x,
     player.position.z
@@ -3927,8 +5112,13 @@ function updatePlayerMovement(dt){
 
   updateMonsters(dt,clock.elapsedTime);
 
+  /* تأثير تلقي الضرر */
   if(damageFlashTimer>0){
-    damageFlashTimer=Math.max(0,damageFlashTimer-dt);
+    damageFlashTimer=Math.max(
+      0,
+      damageFlashTimer-dt
+    );
+
     damageFlash.style.opacity=String(
       Math.min(1,damageFlashTimer/.18)
     );
@@ -3936,8 +5126,10 @@ function updatePlayerMovement(dt){
     damageFlash.style.opacity='0';
   }
 
+  /* مؤثر الحماية */
   if(aura.visible){
-    const pulse=1+Math.sin(performance.now()*.006)*.035;
+    const pulse=
+      1+Math.sin(performance.now()*.006)*.035;
 
     aura.rotation.y+=dt*1.1;
     aura.scale.setScalar(pulse);
@@ -3949,10 +5141,12 @@ function updatePlayerMovement(dt){
       .35+Math.sin(performance.now()*.005)*.12;
   }
 
+  /* مؤثر الطاقة */
   if(energyTimer>0){
     energyTimer-=dt;
 
-    const progress=1-Math.max(0,energyTimer)/.85;
+    const progress=
+      1-Math.max(0,energyTimer)/.85;
 
     energyGroup.visible=true;
     energySphere.scale.setScalar(.3+progress*1.5);
@@ -3981,8 +5175,8 @@ function animate(){
   requestAnimationFrame(animate);
 
   const frameDelta=Math.min(clock.getDelta(),.1);
-  updateEnvironment(frameDelta);
 
+  updateEnvironment(frameDelta);
   readGamepad();
 
   if(gameAssetsReady){
@@ -4007,11 +5201,21 @@ function animate(){
     player.position.z
   );
 
-  const cx=target.x-Math.sin(yaw)*Math.cos(pitch)*distance;
-  const cz=target.z-Math.cos(yaw)*Math.cos(pitch)*distance;
-  const cy=target.y+Math.sin(pitch)*distance+2.5;
+  const cx=
+    target.x-
+    Math.sin(yaw)*Math.cos(pitch)*distance;
 
-  const cameraLerp=1-Math.exp(-12*frameDelta);
+  const cz=
+    target.z-
+    Math.cos(yaw)*Math.cos(pitch)*distance;
+
+  const cy=
+    target.y+
+    Math.sin(pitch)*distance+
+    2.5;
+
+  const cameraLerp=
+    1-Math.exp(-12*frameDelta);
 
   camera.position.lerp(
     new THREE.Vector3(cx,cy,cz),
@@ -4028,8 +5232,11 @@ animate();
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
+
   renderer.setSize(innerWidth,innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+  renderer.setPixelRatio(
+    Math.min(devicePixelRatio,1.5)
+  );
 
   resetJoy();
 });
